@@ -76,9 +76,15 @@ export default handle(async (req, ctx) => {
     return fail(401, left > 0 ? "That PIN isn't right." : "That PIN isn't right. One more miss locks this device for 15 minutes.", "bad_pin");
   }
 
+  // Each PIN only opens its own people: the client PIN signs in Iisha, Sabrina or Destiny,
+  // the studio PIN signs in Fred or Azaiah. A name from the other side (or a made-up name)
+  // is refused and counts as a miss, so nobody can borrow someone else's name.
   const allowed = role === "client" ? env.clientNames() : env.studioNames();
-  // Canonical casing for a known name; otherwise whatever they typed (a guest, a new team member).
-  const who = allowed.find((n) => n.toLowerCase() === name.toLowerCase()) || name.replace(/[^\p{L}\p{N} '.-]/gu, "").slice(0, 30) || allowed[0] || (role === "client" ? "Client" : "Studio");
+  const who = allowed.find((n) => n.toLowerCase() === name.trim().toLowerCase());
+  if (!who) {
+    await recordMiss(ip, misses);
+    return fail(403, "That name doesn't go with this PIN. Tap your own name.", "wrong_name");
+  }
 
   await clearMisses(ip);
   const { token, session } = issueToken(role, who);

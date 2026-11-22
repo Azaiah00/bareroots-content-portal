@@ -37,7 +37,7 @@ export const DeliverableCard = ({ d, onOpen }: { d: Deliverable; onOpen: () => v
               <PlatformBadge key={p.platform} platform={p.platform} posted={Boolean(p.posted)} />
             ))}
           </div>
-          <span className="xs muted">{d.kind === "video" ? "Video post" : "Static ad"}</span>
+          <span className="xs muted">{d.kind === "video" ? "Video post" : "Static post"}</span>
         </div>
         <div className="small muted">
           {allPosted ? (
@@ -63,11 +63,15 @@ export const Ready = () => {
   const route = useRoute();
   const isStudio = session?.role === "studio";
   const [filter, setFilter] = useState<Filter>("all");
+  // Videos and statics live in their own sections; ?k=static opens the statics section.
+  const [kind, setKind] = useState<"video" | "static">(route.params.get("k") === "static" ? "static" : "video");
   const openId = route.params.get("d");
-  const ref = useReveal<HTMLDivElement>([state?.deliverables.length, filter]);
+  const ref = useReveal<HTMLDivElement>([state?.deliverables.length, filter, kind]);
+  const videoCount = state?.deliverables.filter((d) => d.kind === "video").length ?? 0;
+  const staticCount = state?.deliverables.filter((d) => d.kind === "static").length ?? 0;
 
   const list = useMemo(() => {
-    const all = state?.deliverables ?? [];
+    const all = (state?.deliverables ?? []).filter((d) => d.kind === kind);
     const by = (s: DeliverableStatus) => all.filter((d) => d.status === s);
     switch (filter) {
       case "published":
@@ -83,7 +87,7 @@ export const Ready = () => {
       default:
         return all;
     }
-  }, [state, filter]);
+  }, [state, filter, kind]);
 
   const open = openId ? state?.deliverables.find((d) => d.id === openId) : undefined;
   const needsOk = state?.deliverables.filter((d) => d.status === "published").length ?? 0;
@@ -115,6 +119,17 @@ export const Ready = () => {
           </p>
         </div>
         <div className="row">
+          <Segmented
+            value={kind}
+            onChange={(v) => {
+              setKind(v);
+              navigate(withParam(route, "k", v === "static" ? "static" : null), true);
+            }}
+            options={[
+              { value: "video", label: `Videos · ${videoCount}` },
+              { value: "static", label: `Statics · ${staticCount}` },
+            ]}
+          />
           {isStudio ? (
             <Button variant="gold" icon="plus" data-tour="ready-new" onClick={() => navigate("/compose/new")}>
               New content
@@ -159,7 +174,7 @@ export const Ready = () => {
       </div>
 
       {!list.length ? (
-        <div data-tour="ready-grid"><Empty icon="sparkle" title={filter === "all" ? (isStudio ? "No content yet" : "Nothing here yet") : "Nothing in this view"}>
+        <div data-tour="ready-grid"><Empty icon="sparkle" title={filter === "all" ? (kind === "static" ? "No statics yet" : isStudio ? "No content yet" : "Nothing here yet") : "Nothing in this view"}>
           {isStudio ? "Start with New content: upload the finished file, write the caption, set the posting plan, publish." : "Your first finished posts land here with captions, hashtags and posting times attached."}
         </Empty></div>
       ) : (

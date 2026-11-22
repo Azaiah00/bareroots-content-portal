@@ -98,12 +98,30 @@ export const presignPut = async (key: string, mime: string, size: number) => {
   };
 };
 
+/**
+ * Build a Content-Disposition value storage accepts for any file name.
+ * Backblaze rejects the header outright when the RFC 5987 value carries
+ * characters outside attr-char — "(" in "Tax Man (Part 2).mp4" broke every
+ * download of that file — so the plain fallback is reduced to safe ASCII and
+ * the UTF-8 form escapes ' ( ) * ! too, which encodeURIComponent leaves bare.
+ */
+export const attachmentDisposition = (name: string): string => {
+  const ascii = name
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7e]/g, "")
+    .replace(/[^A-Za-z0-9._ -]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[-. ]+|[-. ]+$/g, "") || "download";
+  const utf8 = encodeURIComponent(name).replace(/['()*!]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`;
+};
+
 export const presignGet = async (key: string, opts: { download?: string; mime?: string; ttl?: number } = {}): Promise<string> => {
   const cmd = new GetObjectCommand({
     Bucket: bucket(),
     Key: key,
     ...(opts.download
-      ? { ResponseContentDisposition: `attachment; filename="${opts.download.replace(/["\\]/g, "")}"; filename*=UTF-8''${encodeURIComponent(opts.download)}` }
+      ? { ResponseContentDisposition: attachmentDisposition(opts.download) }
       : {}),
     ...(opts.mime ? { ResponseContentType: opts.mime } : {}),
   });

@@ -193,8 +193,8 @@ export const Footage = () => {
     });
 
   const used = state?.storage.usedBytes ?? 0;
-  const budget = state?.config.storageBudgetBytes ?? 10 * 1024 ** 3;
-  const pct = Math.min(100, Math.round((used / budget) * 100));
+  const budget = state?.config.storageBudgetBytes ?? 0;
+  const pct = budget > 0 ? Math.min(100, Math.round((used / budget) * 100)) : 0;
   const newCount = state?.raw.filter((r) => r.status === "new").length ?? 0;
 
   return (
@@ -211,12 +211,14 @@ export const Footage = () => {
           <div className="row row-between">
             <span className="small">Storage</span>
             <span className="small muted">
-              {bytes(used)} of {bytes(budget)}
+              {budget > 0 ? `${bytes(used)} of ${bytes(budget)}` : `${bytes(used)} used · no limit`}
             </span>
           </div>
-          <div className={`meter ${pct > 85 ? "warn" : ""}`}>
-            <i style={{ width: `${pct}%` }} />
-          </div>
+          {budget > 0 ? (
+            <div className={`meter ${pct > 85 ? "warn" : ""}`}>
+              <i style={{ width: `${pct}%` }} />
+            </div>
+          ) : null}
           <div className="xs muted">
             Raw {bytes(state?.storage.rawBytes ?? 0)} · Content {bytes(state?.storage.deliverableBytes ?? 0)} · Ideas {bytes(state?.storage.ideaBytes ?? 0)}
           </div>

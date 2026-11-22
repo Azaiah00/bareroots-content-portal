@@ -61,6 +61,7 @@ export const Gate = () => {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't sign in. Try again.");
       if (err instanceof ApiError && (err.code === "bad_pin" || err.code === "locked")) setStep("pin");
+      if (err instanceof ApiError && err.code === "wrong_name") setName("");
     } finally {
       setBusy(false);
     }
@@ -118,7 +119,6 @@ export const Gate = () => {
                 </button>
               ))}
             </div>
-            <input className="input" placeholder="Someone else? Type a name" value={other} onChange={(e) => setOther(e.target.value)} aria-label="Other name" style={{ textAlign: "center" }} />
           </div>
         )}
 

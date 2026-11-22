@@ -81,7 +81,8 @@ export const env = {
   },
 
   maxUploadBytes: () => Math.min(Number(read("MAX_UPLOAD_MB", "4000")), 5000) * 1024 * 1024,
-  storageBudgetBytes: () => Number(read("STORAGE_BUDGET_GB", "10")) * 1024 * 1024 * 1024,
+  /** Optional display budget. Unset or 0 = no cap shown (storage is pay-as-you-go). */
+  storageBudgetBytes: () => Math.max(0, Number(read("STORAGE_BUDGET_GB", "0")) || 0) * 1024 * 1024 * 1024,
 
   businessName: () => read("BUSINESS_NAME", "Bare Roots"),
   studioName: () => read("STUDIO_NAME", "Couture House Co."),
