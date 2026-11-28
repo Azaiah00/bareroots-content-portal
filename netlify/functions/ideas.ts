@@ -6,6 +6,8 @@ import { id } from "./_lib/ids";
 import { deleteObjects, presignGet } from "./_lib/s3";
 import { mutateCollection, readCollection } from "./_lib/store";
 import { logActivity } from "./_lib/activity";
+import { assertBrand, brandField, requestBrand } from "./_lib/brand";
+import { brandOf } from "../../shared/types";
 
 /**
  * The ideas board — a shared corkboard for both sides.
@@ -51,6 +53,7 @@ export default handle(async (req) => {
     if (!title && !text) throw new HttpError(400, "Write something first.");
     const idea: Idea = {
       id: id(),
+      ...brandField(requestBrand(req, session)),
       title: title || text.slice(0, 60),
       body: text,
       color: COLORS.includes(body.color as IdeaColor) ? (body.color as IdeaColor) : "cream",
@@ -68,12 +71,13 @@ export default handle(async (req) => {
     await mutateCollection<Idea>("ideas", (items) => {
       items.unshift(idea);
     });
-    await logActivity(session.name, session.role, "idea.created", `${session.name} pinned an idea: "${idea.title}"`, { kind: "idea", id: idea.id }).catch(() => {});
+    await logActivity(session.name, session.role, "idea.created", `${session.name} pinned an idea: "${idea.title}"`, { kind: "idea", id: idea.id }, brandOf(idea)).catch(() => {});
     return json({ idea });
   }
 
   const iid = parts[0];
   const sub = parts[1];
+  assertBrand(session, (await readCollection<Idea>("ideas")).find((x) => x.id === iid));
 
   if (req.method === "GET" && sub === "attachments" && parts[2]) {
     const ideas = await readCollection<Idea>("ideas");
@@ -153,7 +157,7 @@ export default handle(async (req) => {
     if (!idea) return fail(404, "Not found");
     if (statusChanged) {
       const label: Record<IdeaStatus, string> = { new: "new", exploring: "exploring", "in-production": "in production", made: "made", parked: "parked" };
-      await logActivity(session.name, session.role, "idea.status", `${session.name} marked "${idea.title}" as ${label[statusChanged]}`, { kind: "idea", id: idea.id }).catch(() => {});
+      await logActivity(session.name, session.role, "idea.status", `${session.name} marked "${idea.title}" as ${label[statusChanged]}`, { kind: "idea", id: idea.id }, brandOf(idea)).catch(() => {});
     }
     return json({ idea });
   }
@@ -173,7 +177,7 @@ export default handle(async (req) => {
       return i;
     });
     if (!idea) return fail(404, "Not found");
-    await logActivity(session.name, session.role, "idea.commented", `${session.name} replied on "${idea.title}": ${text.slice(0, 100)}`, { kind: "idea", id: idea.id }).catch(() => {});
+    await logActivity(session.name, session.role, "idea.commented", `${session.name} replied on "${idea.title}": ${text.slice(0, 100)}`, { kind: "idea", id: idea.id }, brandOf(idea)).catch(() => {});
     return json({ idea, comment });
   }
 

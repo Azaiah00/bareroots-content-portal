@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { RawAsset, RawBatch } from "@shared/types";
+import { BRAND_LABEL } from "@shared/types";
 import { usePortal } from "@/lib/store";
 import { api } from "@/lib/api";
 import { useThumbnailBackfill } from "@/lib/thumbs";
@@ -22,7 +23,7 @@ type StatusFilter = "all" | "new" | "used" | "archived";
 type KindFilter = "all" | "video" | "image";
 
 export const Footage = () => {
-  const { state, preview, toast, refresh, patchRaw } = usePortal();
+  const { state, preview, toast, refresh, patchRaw, brand } = usePortal();
   const route = useRoute();
   const [status, setStatus] = useState<StatusFilter>("all");
   const [kind, setKind] = useState<KindFilter>("all");
@@ -167,7 +168,7 @@ export const Footage = () => {
           <h1>
             The raw <span className="accent">library.</span>
           </h1>
-          <p className="lead">Everything Bare Roots has dropped off, by drop. Download what you need, mark it used when it's cut, archive it once it's safe to free the space.</p>
+          <p className="lead">Everything {BRAND_LABEL[brand]} has dropped off, by drop. Download what you need, mark it used when it's cut, archive it once it's safe to free the space.</p>
         </div>
         <div className="stack" style={{ minWidth: 220 }} data-tour="footage-storage">
           <div className="row row-between">
@@ -258,7 +259,7 @@ export const Footage = () => {
 
       {!groups.length ? (
         <div data-tour="footage-batches"><Empty icon="inbox" title={status === "all" ? "No footage yet" : "Nothing in this view"}>
-          {status === "all" ? "When Iisha or Sabrina drop files off, each drop shows up here as a group with thumbnails." : "Try another filter."}
+          {status === "all" ? (brand === "icbeauty" ? "When Iisha drops off I.C. Beauty recordings, each drop shows up here as a group with thumbnails." : "When Iisha or Sabrina drop files off, each drop shows up here as a group with thumbnails.") : "Try another filter."}
         </Empty></div>
       ) : (
         <div className="stack" style={{ gap: "1.25rem" }} data-tour="footage-batches">

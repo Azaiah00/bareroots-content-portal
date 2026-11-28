@@ -275,7 +275,7 @@ export const Lightbox = ({ url, kind, name, onClose, actions }: { url: string; k
 
 /* ───────────────────────── Platform badge ─────────────────────────────── */
 
-const PB: Record<Platform, string> = { instagram: "IG", tiktok: "TT", facebook: "FB" };
+const PB: Record<Platform, string> = { instagram: "IG", tiktok: "TT", facebook: "FB", youtube: "YT" };
 
 export const PlatformBadge = ({ platform, posted, title }: { platform: Platform; posted?: boolean; title?: string }) => (
   <span className={`platform-badge ${posted ? "posted" : ""}`} title={title || platform} aria-label={platform}>

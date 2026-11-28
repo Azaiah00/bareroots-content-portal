@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Deliverable, Idea, RawAsset, Session, StateResponse } from "@shared/types";
-import { api, ApiError, getToken, onUnauthorized, setToken } from "./api";
+import type { BrandId, Deliverable, Idea, RawAsset, Session, StateResponse } from "@shared/types";
+import { brandOf } from "@shared/types";
+import { api, ApiError, getToken, onUnauthorized, setApiBrand, setToken } from "./api";
 
 /**
  * One context for the whole portal: session, the full state document, a
@@ -33,15 +34,49 @@ interface PortalCtx {
   patchRaw: (r: RawAsset) => void;
   unread: number;
   markRead: () => void;
+  /** The workspace being viewed. `state` is already narrowed to it. */
+  brand: BrandId;
+  /** Workspaces this person can open (Bare Roots, plus I.C. Beauty for Iisha and the studio). */
+  brands: BrandId[];
+  setBrand: (b: BrandId) => void;
+  /** Things waiting in the other workspace (new footage for the studio, posts to review for the client). */
+  otherWaiting: number;
 }
 
 const Ctx = createContext<PortalCtx | null>(null);
 
 const LAST_SEEN_KEY = "br-portal-last-seen";
+const BRAND_KEY = "br-portal-brand";
+
+/** Narrow the full state document to one workspace. */
+const forBrand = (s: StateResponse, brand: BrandId): StateResponse => {
+  const batchBrand = new Map(s.batches.map((b) => [b.id, brandOf(b)] as const));
+  const otherIds = new Set<string>([
+    ...s.batches.filter((b) => brandOf(b) !== brand).map((b) => b.id),
+    ...s.raw.filter((r) => (batchBrand.get(r.batchId) ?? "bareroots") !== brand).map((r) => r.id),
+    ...s.deliverables.filter((d) => brandOf(d) !== brand).map((d) => d.id),
+    ...s.ideas.filter((i) => brandOf(i) !== brand).map((i) => i.id),
+  ]);
+  return {
+    ...s,
+    batches: s.batches.filter((b) => brandOf(b) === brand),
+    raw: s.raw.filter((r) => (batchBrand.get(r.batchId) ?? "bareroots") === brand),
+    deliverables: s.deliverables.filter((d) => brandOf(d) === brand),
+    ideas: s.ideas.filter((i) => brandOf(i) === brand),
+    activity: s.activity.filter((a) => brandOf(a) === brand && !(a.ref && otherIds.has(a.ref.id))),
+  };
+};
 
 export const PortalProvider = ({ children }: { children: ReactNode }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [state, setState] = useState<StateResponse | null>(null);
+  const [brandPick, setBrandPick] = useState<BrandId>(() => {
+    try {
+      return localStorage.getItem(BRAND_KEY) === "icbeauty" ? "icbeauty" : "bareroots";
+    } catch {
+      return "bareroots";
+    }
+  });
   const [loading, setLoading] = useState<boolean>(Boolean(getToken()));
   const [error, setError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -142,6 +177,28 @@ export const PortalProvider = ({ children }: { children: ReactNode }) => {
 
   const preview = useCallback((key?: string) => (key && state?.previews[key]) || undefined, [state]);
 
+  // Workspace: only one the server says this person may open; otherwise Bare Roots.
+  const brands: BrandId[] = state?.config.brands?.length ? state.config.brands : ["bareroots"];
+  const brand: BrandId = brands.includes(brandPick) ? brandPick : "bareroots";
+  setApiBrand(brand);
+  useEffect(() => {
+    document.documentElement.dataset.brand = brand;
+  }, [brand]);
+  const setBrand = useCallback((b: BrandId) => {
+    setBrandPick(b);
+    try {
+      localStorage.setItem(BRAND_KEY, b);
+    } catch {
+      /* private mode */
+    }
+  }, []);
+  const view = useMemo(() => (state ? forBrand(state, brand) : null), [state, brand]);
+  const otherWaiting = useMemo(() => {
+    if (!state || brands.length < 2) return 0;
+    const other = forBrand(state, brand === "icbeauty" ? "bareroots" : "icbeauty");
+    return session?.role === "studio" ? other.raw.filter((r) => r.status === "new").length : other.deliverables.filter((d) => d.status === "published").length;
+  }, [state, brand, brands.length, session?.role]);
+
   const patchDeliverable = useCallback((d: Deliverable) => {
     setState((s) => (s ? { ...s, deliverables: s.deliverables.some((x) => x.id === d.id) ? s.deliverables.map((x) => (x.id === d.id ? d : x)) : [d, ...s.deliverables] } : s));
   }, []);
@@ -153,9 +210,9 @@ export const PortalProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const unread = useMemo(() => {
-    if (!state || !session) return 0;
-    return state.activity.filter((a) => Date.parse(a.at) > lastSeen && a.who !== session.name && a.type !== "session.joined").length;
-  }, [state, session, lastSeen]);
+    if (!view || !session) return 0;
+    return view.activity.filter((a) => Date.parse(a.at) > lastSeen && a.who !== session.name && a.type !== "session.joined").length;
+  }, [view, session, lastSeen]);
 
   const markRead = useCallback(() => {
     const now = Date.now();
@@ -167,9 +224,11 @@ export const PortalProvider = ({ children }: { children: ReactNode }) => {
     }
   }, []);
 
+  const brandsKey = brands.join(",");
   const value = useMemo<PortalCtx>(
-    () => ({ session, state, loading, error, refresh, signIn, signOut, toasts, toast, preview, patchDeliverable, patchIdea, patchRaw, unread, markRead }),
-    [session, state, loading, error, refresh, signIn, signOut, toasts, toast, preview, patchDeliverable, patchIdea, patchRaw, unread, markRead],
+    () => ({ session, state: view, loading, error, refresh, signIn, signOut, toasts, toast, preview, patchDeliverable, patchIdea, patchRaw, unread, markRead, brand, brands, setBrand, otherWaiting }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session, view, loading, error, refresh, signIn, signOut, toasts, toast, preview, patchDeliverable, patchIdea, patchRaw, unread, markRead, brand, brandsKey, setBrand, otherWaiting],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

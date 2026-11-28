@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Deliverable, DeliverableStatus } from "@shared/types";
+import { BRAND_LABEL } from "@shared/types";
 import { usePortal } from "@/lib/store";
 import { navigate, useRoute, withParam } from "@/lib/router";
 import { Button, Empty, MediaTile, PlatformBadge, Segmented } from "@/components/ui";
@@ -25,7 +26,14 @@ export const DeliverableCard = ({ d, onOpen }: { d: Deliverable; onOpen: () => v
   const allPosted = d.platforms.length > 0 && d.platforms.every((p) => p.posted);
   return (
     <article className="card hoverable dcard" data-reveal="">
-      <MediaTile src={poster} kind={main?.kind ?? (d.kind === "video" ? "video" : "image")} dur={main?.duration} onClick={onOpen} alt={d.title} />
+      <MediaTile
+        src={poster}
+        kind={main?.kind ?? (d.kind === "video" ? "video" : "image")}
+        dur={main?.duration}
+        shape={main?.width && main?.height && main.width > main.height ? "wide" : "portrait"}
+        onClick={onOpen}
+        alt={d.title}
+      />
       <div className="dcard-body">
         <div className="row row-between" style={{ alignItems: "flex-start" }}>
           <h3 style={{ minWidth: 0 }}>{d.title}</h3>
@@ -59,7 +67,7 @@ export const DeliverableCard = ({ d, onOpen }: { d: Deliverable; onOpen: () => v
 };
 
 export const Ready = () => {
-  const { state, session } = usePortal();
+  const { state, session, brand } = usePortal();
   const route = useRoute();
   const isStudio = session?.role === "studio";
   const [filter, setFilter] = useState<Filter>("all");
@@ -114,7 +122,7 @@ export const Ready = () => {
           </h1>
           <p className="lead">
             {isStudio
-              ? "Everything delivered to Bare Roots, plus your drafts. Publish when the file, caption and posting plan are set."
+              ? `Everything delivered to ${BRAND_LABEL[brand]}, plus your drafts. Publish when the file, caption and posting plan are set.`
               : "Download the post, copy the caption and hashtags, and post it at the suggested time. Tap Approve when you're happy — or ask for a change."}
           </p>
         </div>

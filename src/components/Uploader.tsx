@@ -23,7 +23,7 @@ export const useUploader = (scope: PresignRequest["scope"]) => {
   const running = useRef(0);
   const { state, toast, session } = usePortal();
   const skipPoster = session?.role === "client";
-  const maxBytes = state?.config.maxUploadBytes ?? 4000 * 1024 * 1024;
+  const maxBytes = state?.config.maxUploadBytes ?? 10 * 1024 ** 4;
 
   const update = useCallback((id: string, patch: Partial<UploadJob>) => {
     jobsRef.current = jobsRef.current.map((j) => (j.id === id ? { ...j, ...patch } : j));

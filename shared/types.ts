@@ -14,14 +14,34 @@ export interface Session {
 
 export type MediaKind = "video" | "image" | "audio" | "other";
 
-export type Platform = "instagram" | "tiktok" | "facebook";
+export type Platform = "instagram" | "tiktok" | "facebook" | "youtube";
 
 export type InstagramFormat = "reel" | "feed" | "story" | "carousel";
+
+export type YouTubeFormat = "video" | "short";
+
+/**
+ * Workspaces inside the portal. Everything Bare Roots shares lives in
+ * "bareroots"; Iisha's own brand, I.C. Beauty, has its own private workspace
+ * that only she and the studio can see. Records without a brand are Bare Roots.
+ */
+export type BrandId = "bareroots" | "icbeauty";
+
+export const BRAND_IDS: BrandId[] = ["bareroots", "icbeauty"];
+
+export const BRAND_LABEL: Record<BrandId, string> = {
+  bareroots: "Bare Roots",
+  icbeauty: "I.C. Beauty",
+};
+
+export const brandOf = (x?: { brand?: BrandId } | null): BrandId => (x?.brand === "icbeauty" ? "icbeauty" : "bareroots");
 
 /* ───────────────────────── Raw footage (client → studio) ───────────────── */
 
 export interface RawBatch {
   id: string;
+  /** Workspace this drop-off belongs to (missing = Bare Roots). Files inherit it. */
+  brand?: BrandId;
   /** What the client said this footage is. */
   note: string;
   createdBy: string;
@@ -87,8 +107,8 @@ export interface DeliverableFile {
 
 export interface PlatformPlan {
   platform: Platform;
-  /** Instagram only. */
-  format?: InstagramFormat;
+  /** Instagram: reel/feed/story/carousel. YouTube: video/short. */
+  format?: InstagramFormat | YouTubeFormat;
   /** Recommended posting time, ISO with offset. */
   postAt?: string;
   /** Caption override for this platform. Falls back to the main caption. */
@@ -110,6 +130,8 @@ export interface RevisionRequest {
 
 export interface Deliverable {
   id: string;
+  /** Workspace (missing = Bare Roots). */
+  brand?: BrandId;
   title: string;
   kind: DeliverableKind;
   status: DeliverableStatus;
@@ -163,6 +185,8 @@ export interface IdeaComment {
 
 export interface Idea {
   id: string;
+  /** Workspace (missing = Bare Roots). */
+  brand?: BrandId;
   title: string;
   body: string;
   color: IdeaColor;
@@ -206,6 +230,8 @@ export interface Activity {
   type: ActivityType;
   message: string;
   ref?: { kind: "raw" | "batch" | "deliverable" | "idea"; id: string };
+  /** Workspace the event happened in (missing = Bare Roots). */
+  brand?: BrandId;
 }
 
 /* ───────────────────────── API shapes ──────────────────────────────────── */
@@ -217,6 +243,8 @@ export interface PortalConfig {
   storageBudgetBytes: number;
   businessName: string;
   studioName: string;
+  /** Workspaces this person can open. Bare Roots always; I.C. Beauty for Iisha and the studio. */
+  brands: BrandId[];
 }
 
 export interface StateResponse {
@@ -268,6 +296,7 @@ export const PLATFORM_LABEL: Record<Platform, string> = {
   instagram: "Instagram",
   tiktok: "TikTok",
   facebook: "Facebook",
+  youtube: "YouTube",
 };
 
 export const INSTAGRAM_FORMAT_LABEL: Record<InstagramFormat, string> = {
@@ -276,6 +305,15 @@ export const INSTAGRAM_FORMAT_LABEL: Record<InstagramFormat, string> = {
   story: "Story",
   carousel: "Carousel",
 };
+
+export const YOUTUBE_FORMAT_LABEL: Record<YouTubeFormat, string> = {
+  video: "Full video",
+  short: "Short",
+};
+
+/** Label for any platform format (Instagram or YouTube). */
+export const formatLabel = (f?: string): string =>
+  (f && ((INSTAGRAM_FORMAT_LABEL as Record<string, string>)[f] || (YOUTUBE_FORMAT_LABEL as Record<string, string>)[f])) || "";
 
 export const IDEA_STATUS_LABEL: Record<IdeaStatus, string> = {
   new: "New idea",

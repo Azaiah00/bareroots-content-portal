@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Deliverable, DeliverableFile, Platform } from "@shared/types";
-import { DELIVERABLE_STATUS_LABEL, INSTAGRAM_FORMAT_LABEL, PLATFORM_LABEL } from "@shared/types";
+import { BRAND_LABEL, DELIVERABLE_STATUS_LABEL, formatLabel, PLATFORM_LABEL } from "@shared/types";
 import { usePortal } from "@/lib/store";
 import { api } from "@/lib/api";
 import { triggerDownload } from "@/lib/clipboard";
@@ -27,7 +27,7 @@ export const statusChip = (d: Deliverable) => {
 const fileLabel = (f: DeliverableFile) => (f.role === "main" ? (f.kind === "video" ? "Video" : "Image") : f.role === "cover" ? "Cover / thumbnail" : f.label || "Alternate");
 
 export const DeliverableDetail = ({ deliverable: d, onClose, preview: previewMode = false }: { deliverable: Deliverable; onClose: () => void; preview?: boolean }) => {
-  const { session, preview, toast, patchDeliverable, refresh } = usePortal();
+  const { session, preview, toast, patchDeliverable, refresh, brand } = usePortal();
   const isStudio = session?.role === "studio";
   const [busy, setBusy] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -122,7 +122,7 @@ export const DeliverableDetail = ({ deliverable: d, onClose, preview: previewMod
       }
       footer={
         previewMode ? (
-          <span className="small muted">This is how Bare Roots will see it. Close to keep editing.</span>
+          <span className="small muted">This is how {BRAND_LABEL[brand]} will see it. Close to keep editing.</span>
         ) : isStudio ? (
           <>
             <Button variant="alert" size="sm" icon="trash" onClick={remove} busy={busy === "delete"}>
@@ -275,7 +275,7 @@ export const DeliverableDetail = ({ deliverable: d, onClose, preview: previewMod
                       <div style={{ minWidth: 0 }}>
                         <div className="when">
                           {PLATFORM_LABEL[p.platform]}
-                          {p.format ? <span className="muted"> · {INSTAGRAM_FORMAT_LABEL[p.format]}</span> : null}
+                          {p.format ? <span className="muted"> · {formatLabel(p.format)}</span> : null}
                         </div>
                         <div className="small">{p.postAt ? <i style={{ color: "var(--gilt)", fontStyle: "normal" }}>{fmtPlan(p.postAt)}</i> : <span className="muted">Any time this week</span>}</div>
                         {p.tip ? <div className="xs muted">{p.tip}</div> : null}

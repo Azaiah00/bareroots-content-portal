@@ -213,7 +213,7 @@ export const CalendarView = () => {
                       onClick={() => navigate(withParam(route, "d", e.d.id))}
                       title={`${e.d.title} · ${PLATFORM_LABEL[e.platform]} · ${fmtTime(e.at)}`}
                     >
-                      <span className="pb">{e.platform === "instagram" ? "IG" : e.platform === "tiktok" ? "TT" : "FB"}</span>
+                      <span className="pb">{{ instagram: "IG", tiktok: "TT", facebook: "FB", youtube: "YT" }[e.platform]}</span>
                       <span className="t">{e.d.title}</span>
                     </button>
                   ))}

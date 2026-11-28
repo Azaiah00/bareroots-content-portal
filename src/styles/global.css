@@ -2070,3 +2070,174 @@ details > summary::-webkit-details-marker {
     right: 20px;
   }
 }
+
+/* ============================================================================
+   I.C. BEAUTY WORKSPACE
+   Iisha's own brand, in its own colours (from icbeautyinyou.com): plum-950
+   ground, amethyst/orchid/lilac accents, bone type. The same tokens the rest
+   of the portal reads, so every view re-skins without its own rules.
+   ========================================================================== */
+:root[data-brand="icbeauty"] {
+  --paper: #fdfbf8;
+  --cream: #f8f4ee;
+  --forest: #24132a;
+  --forest-deep: #1d1022;
+  --plum: #3a1d45;
+  --plum-deep: #2a1533;
+  --ink: #1b1220;
+  --ink-soft: #5c4d60;
+  --ink-mid: #6d5d72;
+  --cream-dim: #cbbfd0;
+  --gold: #b996d6;
+  --gilt: #e2d3ee;
+  --bronze: #9b72b0;
+  --bronze-ink: #6e3f86;
+  --bronze-deep: #5a3270;
+  --mauve: #8a6a99;
+  --mauve-lift: #cdb8dc;
+  --line-gold: rgba(185, 150, 214, 0.35);
+}
+:root[data-brand="icbeauty"] body::before {
+  background-image:
+    radial-gradient(1200px 700px at 110% -10%, rgba(110, 63, 134, 0.42), transparent 60%),
+    radial-gradient(900px 600px at -20% 110%, rgba(58, 29, 69, 0.9), transparent 60%),
+    linear-gradient(180deg, #1d1022 0%, #221329 60%, #2a1533 100%);
+}
+:root[data-brand="icbeauty"] .topbar {
+  background: linear-gradient(180deg, rgba(29, 16, 34, 0.98), rgba(29, 16, 34, 0.86) 70%, rgba(29, 16, 34, 0));
+}
+:root[data-brand="icbeauty"] .dropzone {
+  background:
+    radial-gradient(400px 200px at 50% 110%, rgba(185, 150, 214, 0.16), transparent 70%),
+    var(--panel);
+}
+:root[data-brand="icbeauty"] .dropzone.over {
+  background:
+    radial-gradient(500px 260px at 50% 110%, rgba(185, 150, 214, 0.28), transparent 70%),
+    var(--panel-2);
+}
+:root[data-brand="icbeauty"] .cal .day.out {
+  background: rgba(29, 16, 34, 0.5);
+}
+:root[data-brand="icbeauty"] .cal .day.today {
+  background: rgba(185, 150, 214, 0.1);
+}
+
+/* The I.C. Beauty lockup: her starburst mark (masked so it takes the accent) + name. */
+.ic-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  color: var(--cream);
+  margin: 0 0.5rem 1.25rem;
+}
+.ic-wordmark .ic-mark {
+  display: inline-block;
+  height: 44px;
+  aspect-ratio: 560 / 688;
+  background: var(--gold);
+  -webkit-mask: url("/brand/ic-mark.svg") center / contain no-repeat;
+  mask: url("/brand/ic-mark.svg") center / contain no-repeat;
+}
+.ic-wordmark .ic-name {
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+}
+.ic-wordmark .ic-title {
+  font-family: var(--serif);
+  font-size: 1.6rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.ic-wordmark .ic-sub {
+  margin-top: 0.35rem;
+  font-size: 0.56rem;
+  font-weight: 500;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--cream-dim);
+}
+.ic-wordmark.compact {
+  margin: 0;
+  gap: 0.5rem;
+}
+.ic-wordmark.compact .ic-mark {
+  height: 32px;
+}
+.ic-wordmark.compact .ic-title {
+  font-size: 1.25rem;
+}
+.ic-wordmark.compact .ic-sub {
+  font-size: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+/* Workspace switch — each side keeps its own colour so it's obvious where you are. */
+.brand-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  margin: 0 0.25rem 1.25rem;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-dark);
+  background: rgba(0, 0, 0, 0.18);
+}
+.brand-switch button {
+  flex: 1;
+  position: relative;
+  min-height: 34px;
+  padding: 0 0.7rem;
+  border-radius: var(--r-pill);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  color: var(--cream-dim);
+  white-space: nowrap;
+  transition:
+    background var(--base) var(--ease),
+    color var(--base) var(--ease);
+}
+.brand-switch button:hover {
+  color: var(--cream);
+}
+.brand-switch button.bs-bareroots[aria-pressed="true"] {
+  background: #c9a15a;
+  color: #1c1518;
+}
+.brand-switch button.bs-icbeauty[aria-pressed="true"] {
+  background: #b996d6;
+  color: #1b1220;
+}
+.brand-switch .bs-dot {
+  position: absolute;
+  top: -6px;
+  right: -2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 0.625rem;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0;
+  background: var(--alert);
+  color: #fff;
+}
+.topbar-switch {
+  display: flex;
+  justify-content: center;
+}
+.topbar-switch .brand-switch {
+  margin: 0 0 1rem;
+  width: 100%;
+  max-width: 380px;
+}
+.brand-switch.compact button {
+  min-height: 38px;
+  font-size: 0.8125rem;
+}
+@media (min-width: 960px) {
+  .topbar-switch {
+    display: none;
+  }
+}

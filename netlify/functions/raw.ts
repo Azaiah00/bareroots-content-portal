@@ -6,6 +6,8 @@ import { id } from "./_lib/ids";
 import { deleteObjects, headObject, presignGet } from "./_lib/s3";
 import { mutateCollection, readCollection } from "./_lib/store";
 import { logActivity } from "./_lib/activity";
+import { assertBrand, brandField, requestBrand } from "./_lib/brand";
+import { brandOf } from "../../shared/types";
 
 /**
  * Raw footage (client → studio).
@@ -30,11 +32,23 @@ export default handle(async (req) => {
   const parts = route(req);
   const isStudio = session.role === "studio";
 
+  /** The workspace a batch (and so every file in it) belongs to; 404s for people who can't open it. */
+  const guardBatch = async (batchId: string): Promise<RawBatch | undefined> => {
+    const b = (await readCollection<RawBatch>("batches")).find((x) => x.id === batchId);
+    assertBrand(session, b);
+    return b;
+  };
+  const guardAsset = async (assetId: string): Promise<void> => {
+    const a = (await readCollection<RawAsset>("raw")).find((x) => x.id === assetId);
+    if (a) await guardBatch(a.batchId);
+  };
+
   // ── batches ────────────────────────────────────────────────────────────
   if (parts[0] === "batches") {
     if (req.method === "POST") {
       const body = await readJson<{ note?: string }>(req);
-      const batch: RawBatch = { id: id(), note: str(body.note, 300), createdBy: session.name, createdAt: isoNow(), count: 0 };
+      const brand = requestBrand(req, session);
+      const batch: RawBatch = { id: id(), ...brandField(brand), note: str(body.note, 300), createdBy: session.name, createdAt: isoNow(), count: 0 };
       await mutateCollection<RawBatch>("batches", (items) => {
         items.unshift(batch);
       });
@@ -42,6 +56,7 @@ export default handle(async (req) => {
     }
     if (req.method === "DELETE" && parts[1]) {
       // Delete a whole drop-off: every file in it plus the batch record. Either side may do this.
+      const target = await guardBatch(parts[1]);
       const keys: string[] = [];
       let removed = 0;
       await mutateCollection<RawAsset>("raw", (items) => {
@@ -59,11 +74,12 @@ export default handle(async (req) => {
         const i = items.findIndex((x) => x.id === parts[1]);
         if (i >= 0) note = items.splice(i, 1)[0].note;
       });
-      await logActivity(session.name, session.role, "raw.archived", `${session.name} deleted a drop-off${note ? ` — ${note}` : ""} (${removed} file${removed === 1 ? "" : "s"})`).catch(() => {});
+      await logActivity(session.name, session.role, "raw.archived", `${session.name} deleted a drop-off${note ? ` — ${note}` : ""} (${removed} file${removed === 1 ? "" : "s"})`, undefined, brandOf(target)).catch(() => {});
       return json({ ok: true, removed });
     }
     if (req.method === "PATCH" && parts[1]) {
       const body = await readJson<{ note?: string }>(req);
+      await guardBatch(parts[1]);
       const batch = await mutateCollection<RawBatch, RawBatch | undefined>("batches", (items) => {
         const b = items.find((x) => x.id === parts[1]);
         if (!b) return undefined;
@@ -102,6 +118,7 @@ export default handle(async (req) => {
 
   const assetId = parts[0];
   if (!assetId) return fail(404, "Not found");
+  await guardAsset(assetId);
 
   if (req.method === "GET" && (parts[1] === "download" || parts[1] === "play")) {
     const raw = await readCollection<RawAsset>("raw");
@@ -164,11 +181,13 @@ export default handle(async (req) => {
     });
     if (!removed) return fail(404, "File not found");
     await deleteObjects([removed.key, removed.posterKey || ""]);
+    let fromBatch: RawBatch | undefined;
     await mutateCollection<RawBatch>("batches", (items) => {
       const b = items.find((x) => x.id === removed!.batchId);
       if (b) b.count = Math.max(0, b.count - 1);
+      fromBatch = b;
     });
-    await logActivity(session.name, session.role, "raw.archived", `${session.name} deleted ${removed.name}`).catch(() => {});
+    await logActivity(session.name, session.role, "raw.archived", `${session.name} deleted ${removed.name}`, undefined, brandOf(fromBatch)).catch(() => {});
     return json({ ok: true });
   }
 

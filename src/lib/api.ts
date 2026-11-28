@@ -28,6 +28,12 @@ export class ApiError extends Error {
   }
 }
 
+/** The workspace the app is acting in; sent with every request so new records land in it. */
+let activeBrand = "bareroots";
+export const setApiBrand = (b: string) => {
+  activeBrand = b;
+};
+
 type Listener = () => void;
 const unauthorizedListeners = new Set<Listener>();
 export const onUnauthorized = (fn: Listener) => {
@@ -39,6 +45,7 @@ export const api = async <T = any>(path: string, init: RequestInit & { json?: un
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
   const token = getToken();
   if (token) headers.authorization = `Bearer ${token}`;
+  headers["x-portal-brand"] = activeBrand;
   let body = init.body;
   if (init.json !== undefined) {
     headers["content-type"] = "application/json";

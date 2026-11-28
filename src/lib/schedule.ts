@@ -16,6 +16,15 @@ import type { Platform } from "@shared/types";
 type Slot = [number, number, number];
 
 const SLOTS: Record<Platform, Slot[]> = {
+  // YouTube long-form: weekday early afternoon and Saturday/Sunday late morning.
+  youtube: [
+    [4, 14, 0],
+    [5, 14, 0],
+    [6, 10, 0],
+    [0, 10, 0],
+    [3, 14, 0],
+    [2, 14, 0],
+  ],
   instagram: [
     [2, 11, 0],
     [3, 11, 0],
@@ -105,6 +114,7 @@ export const PLATFORM_TIPS: Record<Platform, string> = {
   instagram: "Post as a Reel with the cover attached, share it to your Story, and reply to every comment in the first hour.",
   tiktok: "Use a trending sound at low volume if it fits, add 3–5 niche hashtags, and reply to comments with a video when you can.",
   facebook: "Post natively (not a link), tag the location, and pin it to the top of the page for the week.",
+  youtube: "Upload the full video with the thumbnail and chapters, add it to the series playlist, pin your first comment, and set the end screen to your next episode.",
 };
 
-export const CAPTION_LIMITS: Record<Platform, number> = { instagram: 2200, tiktok: 4000, facebook: 63206 };
+export const CAPTION_LIMITS: Record<Platform, number> = { instagram: 2200, tiktok: 4000, facebook: 63206, youtube: 5000 };

@@ -14,6 +14,8 @@ import { fail, handle, isoNow, json } from "./_lib/http";
 import { presignGet } from "./_lib/s3";
 import { mutateCollection, readAll } from "./_lib/store";
 import { logActivity } from "./_lib/activity";
+import { brandsFor, canSeeBrand } from "./_lib/brand";
+import { brandOf } from "../../shared/types";
 
 /**
  * GET /api/state
@@ -42,7 +44,7 @@ const sweepAutoApprovals = async (deliverables: Deliverable[]): Promise<Delivera
     await logActivity("Portal", "studio", "deliverable.approved", `"${d.title}" was approved automatically after five business days`, {
       kind: "deliverable",
       id: d.id,
-    }).catch(() => {});
+    }, brandOf(d)).catch(() => {});
   }
   return updated;
 };
@@ -53,13 +55,30 @@ export default handle(async (req) => {
   const isStudio = session.role === "studio";
 
   const all = await readAll();
-  const batches = all.batches as RawBatch[];
-  const raw = all.raw as RawAsset[];
-  let deliverables = all.deliverables as Deliverable[];
-  const ideas = all.ideas as Idea[];
-  const activity = all.activity as Activity[];
+  const allBatches = all.batches as RawBatch[];
+  const allRaw = all.raw as RawAsset[];
+  let allDeliverables = all.deliverables as Deliverable[];
+  const allIdeas = all.ideas as Idea[];
+  const allActivity = all.activity as Activity[];
 
-  deliverables = await sweepAutoApprovals(deliverables);
+  allDeliverables = await sweepAutoApprovals(allDeliverables);
+
+  // Workspace filtering: nobody receives records from a workspace they can't open
+  // (Sabrina and Destiny never get I.C. Beauty; Iisha and the studio get both).
+  const sees = (x: { brand?: RawBatch["brand"] }) => canSeeBrand(session, brandOf(x));
+  const batches = allBatches.filter(sees);
+  const batchBrand = new Map(allBatches.map((b) => [b.id, brandOf(b)] as const));
+  const rawVisibleBrand = (r: RawAsset) => canSeeBrand(session, batchBrand.get(r.batchId) ?? "bareroots");
+  const raw = allRaw.filter(rawVisibleBrand);
+  const deliverables = allDeliverables.filter(sees);
+  const ideas = allIdeas.filter(sees);
+  const hidden = new Set<string>([
+    ...allBatches.filter((b) => !sees(b)).map((b) => b.id),
+    ...allRaw.filter((r) => !rawVisibleBrand(r)).map((r) => r.id),
+    ...allDeliverables.filter((d) => !sees(d)).map((d) => d.id),
+    ...allIdeas.filter((i) => !sees(i)).map((i) => i.id),
+  ]);
+  const activity = allActivity.filter((a) => sees(a) && !(a.ref && hidden.has(a.ref.id)));
 
   // Role filtering: the client never sees drafts or studio notes.
   const visibleDeliverables = (isStudio ? deliverables : deliverables.filter((d) => d.status !== "draft")).map((d) =>
@@ -98,6 +117,7 @@ export default handle(async (req) => {
     storageBudgetBytes: env.storageBudgetBytes(),
     businessName: env.businessName(),
     studioName: env.studioName(),
+    brands: brandsFor(session),
   };
 
   // Renew the session on every load so an active device never expires.

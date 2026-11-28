@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import type { Activity } from "@shared/types";
+import { BRAND_LABEL } from "@shared/types";
 import { usePortal } from "@/lib/store";
 import { navigate } from "@/lib/router";
 import { Empty } from "@/components/ui";
@@ -21,7 +22,7 @@ const target = (a: Activity, isStudio: boolean): string | null => {
 };
 
 export const ActivityView = () => {
-  const { state, session, markRead } = usePortal();
+  const { state, session, markRead, brand } = usePortal();
   useEffect(() => {
     markRead();
   }, [markRead, state?.activity.length]);
@@ -54,7 +55,7 @@ export const ActivityView = () => {
                       {a.message}
                     </div>
                     <div className="when" title={fmtDateTime(a.at)}>
-                      {relative(a.at)} · {a.role === "studio" ? "Couture House" : "Bare Roots"}
+                      {relative(a.at)} · {a.role === "studio" ? "Couture House" : BRAND_LABEL[brand]}
                     </div>
                   </div>
                 </>

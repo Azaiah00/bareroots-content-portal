@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { RawAsset, RawBatch } from "@shared/types";
 import { usePortal } from "@/lib/store";
 import { api } from "@/lib/api";
@@ -52,7 +52,7 @@ const reportProblem = (name: string, size: number, message: string) => {
 };
 
 export const DropOff = () => {
-  const { state, refresh, session, preview, toast } = usePortal();
+  const { state, refresh, session, preview, toast, brand } = usePortal();
   // Uploads from a phone arrive without a thumbnail; make them here so every drop-off shows what it is.
   useThumbnailBackfill(state?.raw, refresh);
   const uploader = useUploader("raw");
@@ -169,6 +169,15 @@ export const DropOff = () => {
     setNote("");
   };
 
+  // Switching workspace starts a fresh drop-off there; uploads already running finish in their own drop-off.
+  const brandSeen = useRef(brand);
+  useEffect(() => {
+    if (brandSeen.current === brand) return;
+    brandSeen.current = brand;
+    startFresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brand]);
+
   const myBatches = useMemo(() => {
     if (!state) return [] as { batch: RawBatch; assets: RawAsset[] }[];
     return groupRaw(state.batches, state.raw)
@@ -194,7 +203,12 @@ export const DropOff = () => {
             Send us the <span className="accent">raw.</span>
           </h1>
           <p className="lead">
-            Clips from the chair, before-and-afters, product shots, the studio on a quiet morning. Add anything, in any order — {session?.role === "client" ? "Fred and Azaiah" : "the studio"} pick it up from here and turn it into posts.
+            {brand === "icbeauty"
+              ? "Full recordings for YouTube, Zoom classes, client sessions, B-roll, photos. Long files are fine — big uploads resume if the signal drops. "
+              : "Clips from the chair, before-and-afters, product shots, the studio on a quiet morning. Add anything, in any order — "}
+            {brand === "icbeauty"
+              ? `${session?.role === "client" ? "Fred and Azaiah" : "The studio"} turn${session?.role === "client" ? "" : "s"} them into full episodes and short clips for I.C. Beauty.`
+              : `${session?.role === "client" ? "Fred and Azaiah" : "the studio"} pick it up from here and turn it into posts.`}
           </p>
         </div>
       </div>

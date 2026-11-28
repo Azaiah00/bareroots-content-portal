@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Deliverable, DeliverableFile, DeliverableKind, InstagramFormat, Platform, PlatformPlan } from "@shared/types";
-import { INSTAGRAM_FORMAT_LABEL, PLATFORM_LABEL } from "@shared/types";
+import { BRAND_LABEL, INSTAGRAM_FORMAT_LABEL, PLATFORM_LABEL, YOUTUBE_FORMAT_LABEL } from "@shared/types";
+import type { YouTubeFormat } from "@shared/types";
 import { usePortal } from "@/lib/store";
 import { api } from "@/lib/api";
 import { navigate, useRoute } from "@/lib/router";
@@ -19,7 +20,7 @@ import { groupRaw } from "@/lib/groups";
  * makes it visible to the client and starts the five-business-day clock.
  */
 
-const PLATFORMS: Platform[] = ["instagram", "tiktok", "facebook"];
+const PLATFORMS: Platform[] = ["youtube", "instagram", "tiktok", "facebook"];
 
 interface Draft {
   title: string;
@@ -47,7 +48,8 @@ const toDraft = (d: Deliverable): Draft => ({
 
 export const Composer = () => {
   const route = useRoute();
-  const { state, refresh, toast, patchDeliverable, preview } = usePortal();
+  const { state, refresh, toast, patchDeliverable, preview, brand } = usePortal();
+  const brandName = BRAND_LABEL[brand];
   const idParam = route.parts[1];
   const [id, setId] = useState<string | null>(idParam && idParam !== "new" ? idParam : null);
   const existing = useMemo(() => (id ? state?.deliverables.find((d) => d.id === id) : undefined), [state, id]);
@@ -192,7 +194,7 @@ export const Composer = () => {
       await save();
       const { deliverable } = await api<{ deliverable: Deliverable }>(`/api/deliverables/${id}/publish`, { method: "POST", json: { note: fixNote } });
       patchDeliverable(deliverable);
-      toast(existing?.status === "changes" ? "Revised version delivered." : "Delivered to Bare Roots.");
+      toast(existing?.status === "changes" ? "Revised version delivered." : `Delivered to ${brandName}.`);
       await refresh();
       navigate(`/ready?d=${id}`);
     } catch (err) {
@@ -205,7 +207,13 @@ export const Composer = () => {
   const setPlatform = (platform: Platform, on: boolean) => {
     if (!draft) return;
     const has = draft.platforms.some((p) => p.platform === platform);
-    if (on && !has) update({ platforms: [...draft.platforms, { platform, ...(platform === "instagram" ? { format: "reel" as InstagramFormat } : {}) }] });
+    if (on && !has)
+      update({
+        platforms: [
+          ...draft.platforms,
+          { platform, ...(platform === "instagram" ? { format: "reel" as InstagramFormat } : platform === "youtube" ? { format: "video" as YouTubeFormat } : {}) },
+        ],
+      });
     if (!on && has) update({ platforms: draft.platforms.filter((p) => p.platform !== platform) });
   };
   const patchPlan = (platform: Platform, patch: Partial<PlatformPlan>) => {
@@ -274,7 +282,7 @@ export const Composer = () => {
             Save
           </Button>
           <Button variant="gold" size="sm" icon="send" busy={publishing} onClick={publish}>
-            {existing.status === "draft" ? "Publish to Bare Roots" : existing.status === "changes" ? "Deliver the fix" : "Republish"}
+            {existing.status === "draft" ? `Publish to ${brandName}` : existing.status === "changes" ? "Deliver the fix" : "Republish"}
           </Button>
         </div>
       </div>
@@ -313,7 +321,7 @@ export const Composer = () => {
                     <div className="xs muted">
                       {bytes(main.size)}
                       {main.width ? ` · ${main.width}×${main.height}` : ""}
-                      {main.width && main.height ? (main.height / main.width > 1.7 ? " · 9:16 vertical" : main.width === main.height ? " · square" : main.width > main.height ? " · landscape — consider a vertical cut" : "") : ""}
+                      {main.width && main.height ? (main.height / main.width > 1.7 ? " · 9:16 vertical" : main.width === main.height ? " · square" : main.width > main.height ? (brand === "icbeauty" ? " · 16:9 landscape" : " · landscape — consider a vertical cut") : "") : ""}
                     </div>
                     <Button size="xs" variant="alert" icon="trash" onClick={() => removeFile(main)} style={{ marginTop: 8 }}>
                       Replace
@@ -321,7 +329,7 @@ export const Composer = () => {
                   </div>
                 </div>
               ) : (
-                <DropZone compact multiple={false} accept={draft.kind === "video" ? "video/*" : "image/*"} onFiles={(f) => id && uploader.add(f.slice(0, 1), id, { role: "main" })} title={draft.kind === "video" ? "Add the exported video" : "Add the finished graphic"} hint="MP4 (H.264) 1080×1920 for Reels/TikTok · PNG or JPG for statics" />
+                <DropZone compact multiple={false} accept={draft.kind === "video" ? "video/*" : "image/*"} onFiles={(f) => id && uploader.add(f.slice(0, 1), id, { role: "main" })} title={draft.kind === "video" ? "Add the exported video" : "Add the finished graphic"} hint={brand === "icbeauty" ? "MP4 (H.264) 1920×1080 for YouTube, 1080×1920 for Shorts · PNG or JPG for statics" : "MP4 (H.264) 1080×1920 for Reels/TikTok · PNG or JPG for statics"} />
               )}
             </div>
           </div>
@@ -343,7 +351,7 @@ export const Composer = () => {
                   </Button>
                 </div>
               ) : (
-                <DropZone compact multiple={false} accept="image/*" onFiles={(f) => id && uploader.add(f.slice(0, 1), id, { role: "cover" })} title="Add the cover image" hint="1080×1920 with the title inside the centre 1080×1350 so it survives the grid crop" />
+                <DropZone compact multiple={false} accept="image/*" onFiles={(f) => id && uploader.add(f.slice(0, 1), id, { role: "cover" })} title="Add the cover image" hint={brand === "icbeauty" ? "YouTube thumbnail 1280×720 (16:9), or 1080×1920 for a Short" : "1080×1920 with the title inside the centre 1080×1350 so it survives the grid crop"} />
               )}
             </div>
           </div>
@@ -389,7 +397,7 @@ export const Composer = () => {
                   ))}
                 </div>
               ) : (
-                <p className="xs muted">Linking the raw files marks them "used" in the library and shows Bare Roots which drop-off this came from.</p>
+                <p className="xs muted">Linking the raw files marks them "used" in the library and shows {brandName} which drop-off this came from.</p>
               )}
             </div>
           </div>
@@ -410,17 +418,28 @@ export const Composer = () => {
                     {draft.caption.length.toLocaleString()} / {captionLimit.toLocaleString()}
                   </span>
                 </div>
-                <textarea id="caption" className="textarea" style={{ minHeight: 180 }} value={draft.caption} onChange={(e) => update({ caption: e.target.value })} placeholder={"Hook in the first line.\n\nThen the story — what happened in the chair, why it matters, who it's for.\n\nEnd with the call to action."} />
-                <span className="hint">Instagram shows the first ~125 characters before "more". Keep the hook there.</span>
+                <textarea id="caption" className="textarea" style={{ minHeight: 180 }} value={draft.caption} onChange={(e) => update({ caption: e.target.value })} placeholder={
+                    brand === "icbeauty"
+                      ? "YouTube description: the hook in the first two lines.\n\nWhat the episode covers, then chapters (0:00 Intro …), then links and the masterclass call to action."
+                      : "Hook in the first line.\n\nThen the story — what happened in the chair, why it matters, who it's for.\n\nEnd with the call to action."
+                  } />
+                <span className="hint">
+                  {brand === "icbeauty"
+                    ? "YouTube shows the first ~150 characters above \"more\" — put the hook and the key link there. Paste chapters below it."
+                    : "Instagram shows the first ~125 characters before \"more\". Keep the hook there."}
+                </span>
               </div>
               <div className="field">
                 <label>Hashtags</label>
                 <TagInput value={draft.hashtags} onChange={(v) => update({ hashtags: v })} />
-                <span className="hint">{draft.hashtags.length} tags · 3–5 niche + 2–3 local (#RichmondVA #RVAhair) outperforms 30 generic ones.</span>
+                <span className="hint">
+                  {draft.hashtags.length} tags ·{" "}
+                  {brand === "icbeauty" ? "YouTube shows the first 3 above the title — lead with #beyondthehair and two topic tags." : "3–5 niche + 2–3 local (#RichmondVA #RVAhair) outperforms 30 generic ones."}
+                </span>
               </div>
               <div className="field">
                 <label htmlFor="cta">Call to action</label>
-                <input id="cta" className="input" value={draft.cta} onChange={(e) => update({ cta: e.target.value })} placeholder="e.g. Book Sabrina — link in bio, or call (804) 615-4054" maxLength={300} />
+                <input id="cta" className="input" value={draft.cta} onChange={(e) => update({ cta: e.target.value })} placeholder={brand === "icbeauty" ? "e.g. Comment \"ME\" for the free H.A.I.R. Shift Masterclass invite" : "e.g. Book Sabrina — link in bio, or call (804) 615-4054"} maxLength={300} />
               </div>
               <div className="field">
                 <label htmlFor="tips">Posting tips for the client (optional)</label>
@@ -457,6 +476,14 @@ export const Composer = () => {
                         {(Object.keys(INSTAGRAM_FORMAT_LABEL) as InstagramFormat[]).map((f) => (
                           <option key={f} value={f}>
                             {INSTAGRAM_FORMAT_LABEL[f]}
+                          </option>
+                        ))}
+                      </select>
+                    ) : p.platform === "youtube" ? (
+                      <select className="select" style={{ width: "auto", minHeight: 40 }} value={p.format || "video"} onChange={(e) => patchPlan("youtube", { format: e.target.value as YouTubeFormat })} aria-label="YouTube format">
+                        {(Object.keys(YOUTUBE_FORMAT_LABEL) as YouTubeFormat[]).map((f) => (
+                          <option key={f} value={f}>
+                            {YOUTUBE_FORMAT_LABEL[f]}
                           </option>
                         ))}
                       </select>

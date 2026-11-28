@@ -80,9 +80,21 @@ export const env = {
     return v === "b2" ? "b2" : v === "file" ? "file" : "blobs";
   },
 
-  maxUploadBytes: () => Math.min(Number(read("MAX_UPLOAD_MB", "4000")), 5000) * 1024 * 1024,
+  // Long YouTube recordings run well past 5 GB, so the ceiling is 50 GB (uploads are multipart).
+  /**
+   * Optional per-file cap in MB. Unset or 0 = no portal limit; files then stop only at
+   * Backblaze B2's own 10 TB per-file ceiling (multipart parts scale up to stay under 10,000).
+   */
+  maxUploadBytes: () => {
+    const B2_MAX = 10 * 1024 ** 4;
+    const mb = Number(read("MAX_UPLOAD_MB", "0"));
+    return mb > 0 ? Math.min(mb * 1024 * 1024, B2_MAX) : B2_MAX;
+  },
   /** Optional display budget. Unset or 0 = no cap shown (storage is pay-as-you-go). */
   storageBudgetBytes: () => Math.max(0, Number(read("STORAGE_BUDGET_GB", "0")) || 0) * 1024 * 1024 * 1024,
+
+  /** Client names who also get the private I.C. Beauty workspace (the studio always does). */
+  icbeautyNames: () => list("ICBEAUTY_NAMES", ["Iisha"]),
 
   businessName: () => read("BUSINESS_NAME", "Bare Roots"),
   studioName: () => read("STUDIO_NAME", "Couture House Co."),

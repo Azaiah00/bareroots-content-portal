@@ -19,6 +19,8 @@ import { id } from "./_lib/ids";
 import { abortMultipart, finishMultipart, headObject, presignPut, signParts, startMultipart } from "./_lib/s3";
 import { mutateCollection, readCollection } from "./_lib/store";
 import { logActivity } from "./_lib/activity";
+import { assertBrand, brandField, requestBrand } from "./_lib/brand";
+import { brandOf } from "../../shared/types";
 
 /**
  * POST /api/upload/presign   → a one-hour URL the browser PUTs the file to (small files).
@@ -36,6 +38,13 @@ import { logActivity } from "./_lib/activity";
  *   <any of the above>.poster.jpg            browser-made thumbnail
  */
 
+/** Uploads into a drop-off, deliverable or idea in a workspace this person can't open are refused as not found. */
+const guardParent = async (session: Parameters<typeof assertBrand>[0], scope: PresignRequest["scope"], parentId: string) => {
+  if (scope === "raw") assertBrand(session, (await readCollection<RawBatch>("batches")).find((x) => x.id === parentId));
+  else if (scope === "deliverable") assertBrand(session, (await readCollection<Deliverable>("deliverables")).find((x) => x.id === parentId));
+  else assertBrand(session, (await readCollection<Idea>("ideas")).find((x) => x.id === parentId));
+};
+
 const ALLOWED_PREFIX: Record<PresignRequest["scope"], string> = {
   raw: "raw/",
   deliverable: "deliverables/",
@@ -51,6 +60,7 @@ const presign = async (req: Request): Promise<Response> => {
 
   const parentId = str(body.parentId, 64);
   if (!/^[A-Za-z0-9_-]{4,64}$/.test(parentId)) throw new HttpError(400, "Missing parent id");
+  await guardParent(session, scope, parentId);
   const name = safeFilename(str(body.name, 200) || "file");
   const mime = str(body.mime, 120) || "application/octet-stream";
   const size = Number(body.size);
@@ -107,6 +117,7 @@ const complete = async (req: Request): Promise<Response> => {
   const parentId = str(b.parentId, 64);
   const key = str(b.key, 600);
   if (!key.startsWith(`${ALLOWED_PREFIX[scope]}${parentId}/`) || key.includes("..")) throw new HttpError(400, "Key does not match scope");
+  await guardParent(session, scope, parentId);
 
   // Trust nothing about the upload until the bucket confirms it exists.
   const head = await headObject(key);
@@ -146,7 +157,7 @@ const complete = async (req: Request): Promise<Response> => {
       if (bt) bt.count += 1;
       else {
         // The drop-off record is gone (deleted mid-upload, or an old tab). Never orphan a file.
-        bt = { id: parentId, note: "", createdBy: session.name, createdAt: now, count: 1 };
+        bt = { id: parentId, ...brandField(requestBrand(req, session)), note: "", createdBy: session.name, createdAt: now, count: 1 };
         items.unshift(bt);
       }
       return bt;
@@ -154,7 +165,7 @@ const complete = async (req: Request): Promise<Response> => {
     await logActivity(session.name, session.role, "raw.uploaded", `${session.name} dropped off ${kind === "video" ? "a video" : kind === "image" ? "a photo" : "a file"}${batch?.note ? ` — ${batch.note}` : ""}`, {
       kind: "batch",
       id: parentId,
-    }).catch(() => {});
+    }, brandOf(batch)).catch(() => {});
     return json({ asset });
   }
 
@@ -235,6 +246,7 @@ const mpStart = async (req: Request): Promise<Response> => {
     const gb = (env.maxUploadBytes() / 1024 ** 3).toFixed(1);
     throw new HttpError(413, `That file is larger than the ${gb} GB limit. Please trim it or send it in parts.`, "too_large");
   }
+  await guardParent(session, scope, parentId);
   const partSize = Math.max(PART_SIZE, Math.ceil(size / MAX_PARTS));
   const partCount = Math.ceil(size / partSize);
   const key = `${ALLOWED_PREFIX[scope]}${parentId}/${id()}-${name}`;

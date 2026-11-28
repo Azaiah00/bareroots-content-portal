@@ -7,6 +7,8 @@ import { id } from "./_lib/ids";
 import { deleteObjects, presignGet } from "./_lib/s3";
 import { mutateCollection, readCollection } from "./_lib/store";
 import { logActivity } from "./_lib/activity";
+import { assertBrand, brandField, requestBrand } from "./_lib/brand";
+import { brandOf, PLATFORM_LABEL } from "../../shared/types";
 
 /**
  * Finished content (studio → client).
@@ -24,7 +26,7 @@ import { logActivity } from "./_lib/activity";
  * GET    /api/deliverables/:id/play?file=<fileId>       inline URL
  */
 
-const PLATFORMS: Platform[] = ["instagram", "tiktok", "facebook"];
+const PLATFORMS: Platform[] = ["instagram", "tiktok", "facebook", "youtube"];
 
 const route = (req: Request): string[] =>
   new URL(req.url).pathname.replace(/^\/api\/deliverables\/?/, "").split("/").filter(Boolean);
@@ -40,6 +42,7 @@ const cleanPlatforms = (v: unknown): PlatformPlan[] => {
     const plan: PlatformPlan = { platform };
     const fmt = (p as any).format;
     if (platform === "instagram" && ["reel", "feed", "story", "carousel"].includes(fmt)) plan.format = fmt;
+    if (platform === "youtube") plan.format = fmt === "short" ? "short" : "video";
     const postAt = str((p as any).postAt, 40);
     if (postAt && !Number.isNaN(Date.parse(postAt))) plan.postAt = new Date(postAt).toISOString();
     const caption = str((p as any).caption, 3000);
@@ -100,15 +103,21 @@ export default handle(async (req) => {
     if (req.method !== "POST") return fail(405, "Method not allowed");
     if (!isStudio) throw new HttpError(403, "Only the studio can create content.");
     const body = await readJson<Record<string, unknown>>(req);
+    const brand = requestBrand(req, session);
     const d: Deliverable = {
       id: id(),
+      ...brandField(brand),
       title: str(body.title, 140) || "Untitled",
       kind: body.kind === "static" ? "static" : "video",
       status: "draft",
       files: [],
       caption: "",
       hashtags: [],
-      platforms: [{ platform: "instagram", format: "reel" }, { platform: "tiktok" }],
+      // I.C. Beauty is long-form YouTube first; Bare Roots is Reels + TikTok first.
+      platforms:
+        brand === "icbeauty"
+          ? [{ platform: "youtube", format: "video" }]
+          : [{ platform: "instagram", format: "reel" }, { platform: "tiktok" }],
       sourceRawIds: [],
       revisions: [],
       createdBy: session.name,
@@ -137,6 +146,8 @@ export default handle(async (req) => {
 
   const did = parts[0];
   const action = parts[1];
+  // Every per-item route: people outside the deliverable's workspace get a plain 404.
+  assertBrand(session, (await readCollection<Deliverable>("deliverables")).find((x) => x.id === did));
 
   // ── file URLs ──────────────────────────────────────────────────────────
   if (req.method === "GET" && (action === "download" || action === "play")) {
@@ -206,7 +217,7 @@ export default handle(async (req) => {
       for (const i of items) if (i.deliverableId === did) i.deliverableId = undefined;
     });
     if (removed.status !== "draft") {
-      await logActivity(session.name, "studio", "deliverable.deleted", `${session.name} removed "${removed.title}"`).catch(() => {});
+      await logActivity(session.name, "studio", "deliverable.deleted", `${session.name} removed "${removed.title}"`, undefined, brandOf(removed)).catch(() => {});
     }
     return json({ ok: true });
   }
@@ -260,6 +271,7 @@ export default handle(async (req) => {
       republished ? "deliverable.republished" : "deliverable.published",
       republished ? `${session.name} delivered the revised "${d.title}"` : `${session.name} delivered "${d.title}" — ready to post`,
       { kind: "deliverable", id: d.id },
+      brandOf(d),
     ).catch(() => {});
     return json({ deliverable: d });
   }
@@ -291,7 +303,7 @@ export default handle(async (req) => {
       return found;
     });
     if (!d) return fail(404, "Not found");
-    await logActivity(session.name, session.role, "deliverable.approved", `${session.name} approved "${d.title}"`, { kind: "deliverable", id: d.id }).catch(() => {});
+    await logActivity(session.name, session.role, "deliverable.approved", `${session.name} approved "${d.title}"`, { kind: "deliverable", id: d.id }, brandOf(d)).catch(() => {});
     return json({ deliverable: d });
   }
 
@@ -314,7 +326,7 @@ export default handle(async (req) => {
     await logActivity(session.name, session.role, "deliverable.changes", `${session.name} asked for a change on "${d.title}": ${message.slice(0, 120)}`, {
       kind: "deliverable",
       id: d.id,
-    }).catch(() => {});
+    }, brandOf(d)).catch(() => {});
     return json({ deliverable: d });
   }
 
@@ -337,10 +349,10 @@ export default handle(async (req) => {
     });
     if (!d) return fail(404, "Not found");
     if (posted) {
-      await logActivity(session.name, session.role, "deliverable.posted", `${session.name} posted "${d.title}" on ${platform === "tiktok" ? "TikTok" : platform === "instagram" ? "Instagram" : "Facebook"}`, {
+      await logActivity(session.name, session.role, "deliverable.posted", `${session.name} posted "${d.title}" on ${PLATFORM_LABEL[platform]}`, {
         kind: "deliverable",
         id: d.id,
-      }).catch(() => {});
+      }, brandOf(d)).catch(() => {});
     }
     return json({ deliverable: d });
   }
