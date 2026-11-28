@@ -8,6 +8,7 @@ import { Icon } from "@/components/Icon";
 import { bytes, fmtDateTime, plural, relative } from "@/lib/format";
 import { useReveal } from "@/lib/motion";
 import { groupRaw } from "@/lib/groups";
+import { useThumbnailBackfill } from "@/lib/thumbs";
 
 /**
  * CLIENT · Drop Off
@@ -52,6 +53,8 @@ const reportProblem = (name: string, size: number, message: string) => {
 
 export const DropOff = () => {
   const { state, refresh, session, preview, toast } = usePortal();
+  // Uploads from a phone arrive without a thumbnail; make them here so every drop-off shows what it is.
+  useThumbnailBackfill(state?.raw, refresh);
   const uploader = useUploader("raw");
   const [note, setNote] = useState("");
   const [batchId, setBatchId] = useState<string | null>(null);

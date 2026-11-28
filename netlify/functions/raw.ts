@@ -116,12 +116,13 @@ export default handle(async (req) => {
 
   if (req.method === "PATCH") {
     const body = await readJson<{ label?: string; status?: RawStatus; usedIn?: string[]; posterKey?: string; width?: number; height?: number; duration?: number }>(req);
-    // The studio can attach a thumbnail it made from the file (client uploads don't make one).
+    // Anyone signed in can attach the thumbnail to a file that has none yet (phone uploads skip it);
+    // replacing an existing thumbnail stays studio-only.
     let thumb: { posterKey: string; width?: number; height?: number; duration?: number } | undefined;
     if (body.posterKey !== undefined) {
-      if (!isStudio) throw new HttpError(403, "Only the studio can add thumbnails.");
       const current = (await readCollection<RawAsset>("raw")).find((x) => x.id === assetId);
       if (!current) return fail(404, "File not found");
+      if (!isStudio && current.posterKey) throw new HttpError(403, "Only the studio can replace a thumbnail.");
       const pk = str(body.posterKey, 600);
       if (pk !== `${current.key}.poster.jpg` || !(await headObject(pk))) throw new HttpError(409, "The thumbnail didn't finish uploading. Please try again.", "not_uploaded");
       const dim = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : undefined);
