@@ -81,9 +81,16 @@ export default handle(async (req) => {
   const activity = allActivity.filter((a) => sees(a) && !(a.ref && hidden.has(a.ref.id)));
 
   // Role filtering: the client never sees drafts or studio notes.
-  const visibleDeliverables = (isStudio ? deliverables : deliverables.filter((d) => d.status !== "draft")).map((d) =>
-    isStudio ? d : { ...d, studioNotes: undefined },
-  );
+  // Finished images and idea photos that arrived without a separate poster (API uploads,
+  // phones that skipped it) preview from the file itself, so no tile is ever blank.
+  // Raw drop-offs are left alone: the thumbnail backfill makes a small poster for those.
+  const withImagePreview = <T extends { kind: string; key: string; posterKey?: string }>(x: T): T =>
+    x.posterKey || x.kind !== "image" || /\.hei[cf]$/i.test(x.key) ? x : { ...x, posterKey: x.key };
+  const visibleDeliverables = (isStudio ? deliverables : deliverables.filter((d) => d.status !== "draft")).map((d) => ({
+    ...(isStudio ? d : { ...d, studioNotes: undefined }),
+    files: d.files.map(withImagePreview),
+  }));
+  const visibleIdeas = ideas.map((i) => ({ ...i, attachments: i.attachments.map(withImagePreview) }));
   const visibleRaw = isStudio ? raw : raw.filter((r) => r.status !== "archived");
 
   // Previews: posters for raw, deliverable files, idea attachments.
@@ -92,12 +99,14 @@ export default handle(async (req) => {
   const want = new Set<string>();
   for (const r of visibleRaw) if (r.posterKey) want.add(r.posterKey);
   for (const d of visibleDeliverables) for (const f of d.files) if (f.posterKey) want.add(f.posterKey);
-  for (const i of ideas) for (const a of i.attachments) if (a.posterKey) want.add(a.posterKey);
+  for (const i of visibleIdeas) for (const a of i.attachments) if (a.posterKey) want.add(a.posterKey);
   if (env.storageConfigured()) {
     await Promise.all(
       [...want].map(async (key) => {
         try {
-          previews[key] = await presignGet(key, { mime: "image/jpeg" });
+          // Posters are JPEG; a file standing in as its own preview keeps its real type.
+          const ext = key.toLowerCase().match(/\.(png|webp|gif)$/)?.[1];
+          previews[key] = await presignGet(key, { mime: ext ? `image/${ext}` : "image/jpeg" });
         } catch {
           /* leave missing — the UI falls back to a tile */
         }
@@ -129,7 +138,7 @@ export default handle(async (req) => {
     batches,
     raw: visibleRaw,
     deliverables: visibleDeliverables,
-    ideas,
+    ideas: visibleIdeas,
     // Upload problem reports are diagnostics for the studio, not news for the client.
     activity: (isStudio ? activity : activity.filter((a) => a.type !== "upload.problem")).slice(0, 200),
     previews,

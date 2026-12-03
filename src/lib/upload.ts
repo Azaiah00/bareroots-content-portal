@@ -2,6 +2,24 @@ import type { FileRole, MediaKind, PresignRequest, PresignResponse } from "@shar
 import { MEDIA_KIND_BY_MIME } from "@shared/types";
 import { api, ApiError } from "./api";
 
+/** Mean brightness of a frame, sampled small; under ~6% is a black tile. */
+export const isDark = (c: HTMLCanvasElement): boolean => {
+  try {
+    const s = document.createElement("canvas");
+    s.width = 24;
+    s.height = 24;
+    const g = s.getContext("2d")!;
+    g.drawImage(c, 0, 0, 24, 24);
+    const d = g.getImageData(0, 0, 24, 24).data;
+    let t = 0;
+    for (let i = 0; i < d.length; i += 4) t += d[i] + d[i + 1] + d[i + 2];
+    return t / (d.length / 4) / 3 < 14;
+  } catch {
+    return false;
+  }
+};
+
+
 /**
  * Browser → B2 upload pipeline.
  *
@@ -117,13 +135,15 @@ const probeVideo = (file: File): Promise<Probe> =>
       resolve(out);
     };
     const timer = setTimeout(finish, 9000);
+    let tries: number[] = [];
     v.onloadedmetadata = () => {
       out.duration = Number.isFinite(v.duration) ? v.duration : undefined;
       out.width = v.videoWidth || undefined;
       out.height = v.videoHeight || undefined;
-      const t = out.duration ? Math.min(1.2, out.duration * 0.25) : 0.1;
+      const d = out.duration ?? 0;
+      tries = d ? [Math.min(1.2, d * 0.25), d * 0.4, d * 0.65].filter((t, i, a) => t < d && a.indexOf(t) === i) : [0.1];
       try {
-        v.currentTime = t;
+        v.currentTime = tries.shift()!;
       } catch {
         finish();
       }
@@ -136,6 +156,11 @@ const probeVideo = (file: File): Promise<Probe> =>
         c.width = w;
         c.height = h;
         c.getContext("2d")!.drawImage(v, 0, 0, w, h);
+        // A black frame makes a useless thumbnail; look further into the clip.
+        if (tries.length && isDark(c)) {
+          v.currentTime = tries.shift()!;
+          return;
+        }
         out.poster = await canvasToJpeg(c);
       } catch {
         /* no poster */
@@ -514,7 +539,7 @@ export const makeJob = (file: File, scope: PresignRequest["scope"], parentId: st
   progress: 0,
   loaded: 0,
   attempts: 0,
-  previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
+  previewUrl: file.type.startsWith("image/") || file.type.startsWith("video/") ? URL.createObjectURL(file) : undefined,
   ...extra,
 });
 

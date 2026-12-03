@@ -227,6 +227,25 @@ const statusText = (j: UploadJob): string => {
   }
 };
 
+/** What's being sent, so nobody drops the same clip twice: the photo itself, or a still from the video. */
+const QueueThumb = ({ job }: { job: UploadJob }) => {
+  const [failed, setFailed] = useState(false);
+  const fallback = <Icon name={job.kind === "video" ? "film" : job.kind === "audio" ? "audio" : "file"} />;
+  if (!job.previewUrl || failed) return fallback;
+  if (job.kind === "video")
+    return (
+      <video
+        src={`${job.previewUrl}#t=0.8`}
+        muted
+        playsInline
+        preload="metadata"
+        onError={() => setFailed(true)}
+        style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", pointerEvents: "none" }}
+      />
+    );
+  return <img src={job.previewUrl} alt="" onError={() => setFailed(true)} />;
+};
+
 export const UploadList = ({ jobs, onRetry, onCancel, onRemove }: { jobs: UploadJob[]; onRetry: (id: string) => void; onCancel: (id: string) => void; onRemove: (id: string) => void }) => {
   if (!jobs.length) return null;
   const sending = jobs.some((j) => ["queued", "preparing", "uploading", "registering"].includes(j.status));
@@ -240,7 +259,7 @@ export const UploadList = ({ jobs, onRetry, onCancel, onRemove }: { jobs: Upload
       ) : null}
       {jobs.map((j) => (
         <div className="uprow" key={j.id}>
-          <div className="thumb">{j.previewUrl ? <img src={j.previewUrl} alt="" /> : <Icon name={j.kind === "video" ? "film" : j.kind === "audio" ? "audio" : "file"} />}</div>
+          <div className="thumb"><QueueThumb job={j} /></div>
           <div style={{ minWidth: 0 }}>
             <div className="name">{j.file.name}</div>
             <div className={`xs ${j.status === "error" ? "" : "muted"}`} style={j.status === "error" ? { color: "var(--alert-lift)" } : undefined}>

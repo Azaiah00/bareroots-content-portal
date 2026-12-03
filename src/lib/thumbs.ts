@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { PresignResponse, RawAsset } from "@shared/types";
 import { api } from "./api";
-import { probeFile, putWithProgress } from "./upload";
+import { isDark, probeFile, putWithProgress } from "./upload";
 
 /**
  * Thumbnails for drop-offs that arrived without one.
@@ -42,9 +42,12 @@ const frameFromVideo = (url: string): Promise<Frame> =>
     const nudge = setTimeout(() => {
       v.play().then(() => v.pause()).catch(() => {});
     }, 8_000);
+    // Try a few points in the clip: a fade-in or a lens cap gives a black first second.
+    let tries: number[] = [];
     v.onloadedmetadata = () => {
       const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 3;
-      v.currentTime = Math.min(1, d / 3); // skip the black first frame
+      tries = [Math.min(1, d / 3), d * 0.15, d * 0.35, d * 0.6].filter((t, i, a) => t < d && a.indexOf(t) === i);
+      v.currentTime = tries.shift()!; // skip the black first frame
     };
     v.onseeked = () => {
       try {
@@ -53,6 +56,10 @@ const frameFromVideo = (url: string): Promise<Frame> =>
         c.width = Math.max(1, Math.round(v.videoWidth * k));
         c.height = Math.max(1, Math.round(v.videoHeight * k));
         c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
+        if (tries.length && isDark(c)) {
+          v.currentTime = tries.shift()!;
+          return;
+        }
         c.toBlob(
           (b) =>
             b
