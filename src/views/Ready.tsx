@@ -148,6 +148,10 @@ export const Ready = () => {
   const kParam = route.params.get("k");
   const [kind, setKind] = useState<Section>(kParam === "static" ? "static" : kParam === "promo" ? "promo" : "video");
   const [addingPromo, setAddingPromo] = useState(false);
+  // Follow the section in the link (e.g. after "Move to Promo" sends you to ?k=promo).
+  useEffect(() => {
+    setKind(kParam === "static" ? "static" : kParam === "promo" ? "promo" : "video");
+  }, [kParam]);
   const openId = route.params.get("d");
   const ref = useReveal<HTMLDivElement>([state?.deliverables.length, filter, kind]);
   const videoCount = state?.deliverables.filter((d) => !d.promo && d.kind === "video").length ?? 0;
