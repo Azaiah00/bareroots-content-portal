@@ -1175,10 +1175,14 @@ button {
   z-index: 70;
   background: rgba(28, 21, 24, 0.94);
   display: grid;
-  grid-template-rows: auto 1fr;
+  /* minmax(0, 1fr): a long file name in the header must never widen the column past the screen. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  padding-top: var(--safe-t, env(safe-area-inset-top, 0px));
   animation: fade var(--base) var(--ease);
 }
 .lightbox .lb-head {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1186,16 +1190,24 @@ button {
   padding: 0.75rem 1rem;
   color: var(--cream-dim);
 }
+.lightbox .lb-head > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.lightbox .lb-head .row {
+  flex: none;
+}
 .lightbox .lb-body {
   display: grid;
   place-items: center;
+  min-width: 0;
   padding: 0 1rem calc(1rem + var(--safe-b));
   min-height: 0;
 }
 .lightbox img,
 .lightbox video {
   max-width: 100%;
-  max-height: calc(100dvh - 90px);
+  max-height: calc(100dvh - 90px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   object-fit: contain;
   border-radius: var(--r-xs);
 }
