@@ -99,6 +99,17 @@ export const DeliverableDetail = ({ deliverable: d, onClose, preview: previewMod
     });
   };
 
+  const splitPromo = async () => {
+    if (!(await confirm(`Move these files to Promo?`, { body: "Each video or image in this post becomes its own item in the Promo section. The caption and posting plan on this post are dropped.", action: "Move to Promo" }))) return;
+    await act("split", async () => {
+      await api(`/api/deliverables/${d.id}/split-promo`, { method: "POST", json: {} });
+      toast("Moved to Promo.");
+      onClose();
+      await refresh();
+      navigate("/ready?k=promo");
+    });
+  };
+
   const unpublish = () =>
     act("unpublish", async () => {
       const { deliverable } = await api<{ deliverable: Deliverable }>(`/api/deliverables/${d.id}/unpublish`, { method: "POST", json: {} });
@@ -131,6 +142,11 @@ export const DeliverableDetail = ({ deliverable: d, onClose, preview: previewMod
             {d.status !== "draft" ? (
               <Button size="sm" onClick={unpublish} busy={busy === "unpublish"}>
                 Unpublish
+              </Button>
+            ) : null}
+            {!d.promo && main ? (
+              <Button size="sm" onClick={splitPromo} busy={busy === "split"}>
+                Move to Promo
               </Button>
             ) : null}
             <Button variant="gold" size="sm" icon="edit" onClick={() => navigate(`/compose/${d.id}`)}>
@@ -238,6 +254,9 @@ export const DeliverableDetail = ({ deliverable: d, onClose, preview: previewMod
           </div>
 
           <div className="stack" style={{ gap: "1rem" }}>
+            {d.promo && !d.caption && !d.hashtags.length ? (
+              <p className="small muted">Promo file, ready to download. No caption or posting plan needed.</p>
+            ) : (
             <div>
               <div className="row row-between" style={{ marginBottom: 8 }}>
                 <span className="label">Caption</span>
@@ -257,6 +276,7 @@ export const DeliverableDetail = ({ deliverable: d, onClose, preview: previewMod
                 ) : null}
               </div>
             </div>
+            )}
 
             {d.cta ? (
               <dl className="kv">
@@ -265,6 +285,7 @@ export const DeliverableDetail = ({ deliverable: d, onClose, preview: previewMod
               </dl>
             ) : null}
 
+            {d.promo && !d.platforms.length ? null : (
             <div>
               <span className="label">Where & when to post</span>
               <div style={{ marginTop: 4 }}>
@@ -300,6 +321,7 @@ export const DeliverableDetail = ({ deliverable: d, onClose, preview: previewMod
                 )}
               </div>
             </div>
+            )}
 
             {d.tips ? (
               <div>

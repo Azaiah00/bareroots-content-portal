@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Deliverable, DeliverableStatus } from "@shared/types";
-import { BRAND_LABEL } from "@shared/types";
+import { BRAND_LABEL, MEDIA_KIND_BY_MIME } from "@shared/types";
+import { api } from "@/lib/api";
+import { DropZone, UploadList, useUploader } from "@/components/Uploader";
 import { usePortal } from "@/lib/store";
 import { navigate, useRoute, withParam } from "@/lib/router";
 import { Button, Empty, MediaTile, PlatformBadge, Segmented } from "@/components/ui";
@@ -16,6 +18,77 @@ import { Icon } from "@/components/Icon";
  */
 
 type Filter = "all" | "published" | "changes" | "approved" | "draft" | "unposted";
+type Section = "video" | "static" | "promo";
+
+/**
+ * STUDIO · Promo drop. Ads and promo pieces need no caption or posting plan:
+ * drop the files, each one becomes its own item named after the file, and it
+ * is delivered as soon as its upload finishes.
+ */
+const PromoDrop = ({ onClose }: { onClose: () => void }) => {
+  const { patchDeliverable, refresh, toast, brand } = usePortal();
+  const uploader = useUploader("deliverable");
+  const pending = useRef<string[]>([]);
+  const [starting, setStarting] = useState(false);
+
+  const addFiles = async (files: File[]) => {
+    setStarting(true);
+    for (const f of files) {
+      try {
+        const kind = MEDIA_KIND_BY_MIME(f.type, f.name) === "image" ? "static" : "video";
+        const title = f.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim().slice(0, 140) || "Promo";
+        const { deliverable } = await api<{ deliverable: Deliverable }>("/api/deliverables", { method: "POST", json: { title, kind, promo: true } });
+        patchDeliverable(deliverable);
+        if (uploader.add([f], deliverable.id, { role: "main" }).length) pending.current.push(deliverable.id);
+        else await api(`/api/deliverables/${deliverable.id}`, { method: "DELETE" }).catch(() => {});
+      } catch (err) {
+        toast(err instanceof Error ? err.message : `Couldn't add ${f.name}.`, "error");
+      }
+    }
+    setStarting(false);
+  };
+
+  // Deliver each promo as soon as its file has landed.
+  const doneCount = uploader.done.length;
+  const activeCount = uploader.active.length;
+  useEffect(() => {
+    if (!doneCount || activeCount || starting) return;
+    const finished = new Set(uploader.done.map((j) => j.parentId));
+    const ids = pending.current.filter((x) => finished.has(x));
+    pending.current = pending.current.filter((x) => !finished.has(x));
+    uploader.clearDone();
+    (async () => {
+      let n = 0;
+      for (const pid of ids) {
+        try {
+          const { deliverable } = await api<{ deliverable: Deliverable }>(`/api/deliverables/${pid}/publish`, { method: "POST", json: {} });
+          patchDeliverable(deliverable);
+          n += 1;
+        } catch {
+          /* stays a draft; it can be published from its card */
+        }
+      }
+      if (n) toast(`${n} promo ${n === 1 ? "file" : "files"} delivered to ${BRAND_LABEL[brand]}.`);
+      await refresh();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doneCount, activeCount, starting]);
+
+  return (
+    <div className="card" style={{ marginBottom: "1.25rem" }}>
+      <div className="card-body stack">
+        <div className="row row-between">
+          <span className="label">Add promo files</span>
+          <Button size="xs" onClick={onClose} disabled={Boolean(activeCount) || starting}>
+            Done
+          </Button>
+        </div>
+        <DropZone compact onFiles={addFiles} title="Drop the ads or promo files" hint="Each file becomes its own item, named after the file, and is delivered when its upload finishes. No caption or posting plan needed." />
+        <UploadList jobs={uploader.jobs} onRetry={uploader.retry} onCancel={uploader.cancel} onRemove={uploader.remove} />
+      </div>
+    </div>
+  );
+};
 
 export const DeliverableCard = ({ d, onOpen }: { d: Deliverable; onOpen: () => void }) => {
   const { preview } = usePortal();
@@ -45,7 +118,7 @@ export const DeliverableCard = ({ d, onOpen }: { d: Deliverable; onOpen: () => v
               <PlatformBadge key={p.platform} platform={p.platform} posted={Boolean(p.posted)} />
             ))}
           </div>
-          <span className="xs muted">{d.kind === "video" ? "Video post" : "Static post"}</span>
+          <span className="xs muted">{d.promo ? (d.kind === "video" ? "Promo video" : "Promo graphic") : d.kind === "video" ? "Video post" : "Static post"}</span>
         </div>
         <div className="small muted">
           {allPosted ? (
@@ -72,14 +145,17 @@ export const Ready = () => {
   const isStudio = session?.role === "studio";
   const [filter, setFilter] = useState<Filter>("all");
   // Videos and statics live in their own sections; ?k=static opens the statics section.
-  const [kind, setKind] = useState<"video" | "static">(route.params.get("k") === "static" ? "static" : "video");
+  const kParam = route.params.get("k");
+  const [kind, setKind] = useState<Section>(kParam === "static" ? "static" : kParam === "promo" ? "promo" : "video");
+  const [addingPromo, setAddingPromo] = useState(false);
   const openId = route.params.get("d");
   const ref = useReveal<HTMLDivElement>([state?.deliverables.length, filter, kind]);
-  const videoCount = state?.deliverables.filter((d) => d.kind === "video").length ?? 0;
-  const staticCount = state?.deliverables.filter((d) => d.kind === "static").length ?? 0;
+  const videoCount = state?.deliverables.filter((d) => !d.promo && d.kind === "video").length ?? 0;
+  const staticCount = state?.deliverables.filter((d) => !d.promo && d.kind === "static").length ?? 0;
+  const promoCount = state?.deliverables.filter((d) => d.promo).length ?? 0;
 
   const list = useMemo(() => {
-    const all = (state?.deliverables ?? []).filter((d) => d.kind === kind);
+    const all = (state?.deliverables ?? []).filter((d) => (kind === "promo" ? Boolean(d.promo) : !d.promo && d.kind === kind));
     const by = (s: DeliverableStatus) => all.filter((d) => d.status === s);
     switch (filter) {
       case "published":
@@ -102,7 +178,7 @@ export const Ready = () => {
   const changes = state?.deliverables.filter((d) => d.status === "changes").length ?? 0;
   const drafts = state?.deliverables.filter((d) => d.status === "draft").length ?? 0;
   const month = new Date().toLocaleDateString("en-US", { month: "long", timeZone: "America/New_York" });
-  const thisMonth = (state?.deliverables ?? []).filter((d) => d.status !== "draft" && d.publishedAt && new Date(d.publishedAt).getMonth() === new Date().getMonth());
+  const thisMonth = (state?.deliverables ?? []).filter((d) => !d.promo && d.status !== "draft" && d.publishedAt && new Date(d.publishedAt).getMonth() === new Date().getMonth());
 
   return (
     <div ref={ref}>
@@ -131,17 +207,25 @@ export const Ready = () => {
             value={kind}
             onChange={(v) => {
               setKind(v);
-              navigate(withParam(route, "k", v === "static" ? "static" : null), true);
+              setAddingPromo(false);
+              navigate(withParam(route, "k", v === "video" ? null : v), true);
             }}
             options={[
               { value: "video", label: `Videos · ${videoCount}` },
               { value: "static", label: `Statics · ${staticCount}` },
+              { value: "promo", label: `Promo · ${promoCount}` },
             ]}
           />
           {isStudio ? (
-            <Button variant="gold" icon="plus" data-tour="ready-new" onClick={() => navigate("/compose/new")}>
-              New content
-            </Button>
+            kind === "promo" ? (
+              <Button variant="gold" icon="plus" data-tour="ready-new" onClick={() => setAddingPromo(true)}>
+                Add promo
+              </Button>
+            ) : (
+              <Button variant="gold" icon="plus" data-tour="ready-new" onClick={() => navigate("/compose/new")}>
+                New content
+              </Button>
+            )
           ) : null}
         </div>
       </div>
@@ -181,9 +265,17 @@ export const Ready = () => {
         />
       </div>
 
+      {isStudio && kind === "promo" && addingPromo ? <PromoDrop onClose={() => setAddingPromo(false)} /> : null}
+
       {!list.length ? (
-        <div data-tour="ready-grid"><Empty icon="sparkle" title={filter === "all" ? (kind === "static" ? "No statics yet" : isStudio ? "No content yet" : "Nothing here yet") : "Nothing in this view"}>
-          {isStudio ? "Start with New content: upload the finished file, write the caption, set the posting plan, publish." : "Your first finished posts land here with captions, hashtags and posting times attached."}
+        <div data-tour="ready-grid"><Empty icon="sparkle" title={filter === "all" ? (kind === "promo" ? "No promo yet" : kind === "static" ? "No statics yet" : isStudio ? "No content yet" : "Nothing here yet") : "Nothing in this view"}>
+          {kind === "promo"
+            ? isStudio
+              ? "Ads and promo pieces live here. Choose Add promo and drop the files: no caption or posting plan needed."
+              : "Your ads and promo pieces land here, ready to download."
+            : isStudio
+              ? "Start with New content: upload the finished file, write the caption, set the posting plan, publish."
+              : "Your first finished posts land here with captions, hashtags and posting times attached."}
         </Empty></div>
       ) : (
         <div className="grid grid-3" data-tour="ready-grid">

@@ -20,6 +20,7 @@ import { brandOf, PLATFORM_LABEL } from "../../shared/types";
  * POST   /api/deliverables/:id/approve            client (or studio on their behalf)
  * POST   /api/deliverables/:id/changes {message}  client: request the one included revision round
  * POST   /api/deliverables/:id/posted {platform, posted}  anyone: tick the "posted" box
+ * POST   /api/deliverables/:id/split-promo        studio: turn every video/image in a post into its own Promo item
  * DELETE /api/deliverables/:id                    studio: remove + delete objects
  * DELETE /api/deliverables/:id/files/:fileId      studio: remove one file
  * GET    /api/deliverables/:id/download?file=<fileId>   attachment URL
@@ -61,6 +62,11 @@ const cleanPlatforms = (v: unknown): PlatformPlan[] => {
 const applyFields = (d: Deliverable, body: Record<string, unknown>) => {
   if (body.title !== undefined) d.title = str(body.title, 140) || d.title;
   if (body.kind === "video" || body.kind === "static") d.kind = body.kind as DeliverableKind;
+  if (typeof body.promo === "boolean") {
+    d.promo = body.promo || undefined;
+    // Promo pieces are download-only: they carry no posting plan.
+    if (d.promo && body.platforms === undefined) d.platforms = [];
+  }
   if (body.caption !== undefined) d.caption = str(body.caption, 3000);
   if (body.hashtags !== undefined) d.hashtags = strList(body.hashtags, 60, 80).map((h) => (h.startsWith("#") ? h : `#${h}`).replace(/\s+/g, ""));
   if (body.cta !== undefined) d.cta = str(body.cta, 300) || undefined;
@@ -240,6 +246,54 @@ export default handle(async (req) => {
   if (req.method !== "POST") return fail(405, "Method not allowed");
   const body = await readJson<Record<string, unknown>>(req);
 
+  // ── split a multi-file post into separate Promo items ──────────────────
+  if (action === "split-promo") {
+    if (!isStudio) throw new HttpError(403, "Studio only.");
+    let created: Deliverable[] = [];
+    let dropKeys: string[] = [];
+    let original: Deliverable | undefined;
+    await mutateCollection<Deliverable>("deliverables", (items) => {
+      const i = items.findIndex((x) => x.id === did);
+      if (i < 0) return;
+      const found = items[i];
+      const media = found.files.filter((f) => f.role !== "cover" && (f.kind === "video" || f.kind === "image"));
+      if (!media.length) throw new HttpError(400, "There are no video or image files to split.");
+      original = found;
+      const live = found.status !== "draft";
+      created = media.map((f) => ({
+        id: id(),
+        ...brandField(brandOf(found)),
+        title: f.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim().slice(0, 140) || f.label || found.title,
+        kind: (f.kind === "image" ? "static" : "video") as DeliverableKind,
+        promo: true,
+        status: live ? "published" : "draft",
+        files: [{ ...f, role: "main" as const, label: undefined }],
+        caption: "",
+        hashtags: [],
+        platforms: [],
+        sourceRawIds: [],
+        revisions: [],
+        createdBy: found.createdBy,
+        createdAt: found.createdAt,
+        updatedAt: now,
+        ...(live ? { publishedAt: found.publishedAt || now, autoApproveAt: found.autoApproveAt, approvedAt: found.approvedAt, approvedBy: found.approvedBy } : {}),
+        version: 1,
+      }));
+      if (found.status === "approved") for (const c of created) c.status = "approved";
+      created.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+      // The media objects now belong to the new items; only the old cover is removed from storage.
+      dropKeys = found.files.filter((f) => !media.includes(f)).flatMap((f) => [f.key, f.posterKey || ""]);
+      items.splice(i, 1, ...created);
+    });
+    if (!original) return fail(404, "Not found");
+    await deleteObjects(dropKeys.filter(Boolean));
+    await syncRawUsage(did, [], true);
+    await mutateCollection<Idea>("ideas", (items) => {
+      for (const i of items) if (i.deliverableId === did) i.deliverableId = undefined;
+    });
+    return json({ deliverables: created, removed: did });
+  }
+
   // ── publish / unpublish ────────────────────────────────────────────────
   if (action === "publish") {
     if (!isStudio) throw new HttpError(403, "Studio only.");
@@ -269,7 +323,7 @@ export default handle(async (req) => {
       session.name,
       "studio",
       republished ? "deliverable.republished" : "deliverable.published",
-      republished ? `${session.name} delivered the revised "${d.title}"` : `${session.name} delivered "${d.title}" — ready to post`,
+      republished ? `${session.name} delivered the revised "${d.title}"` : d.promo ? `${session.name} delivered the promo "${d.title}"` : `${session.name} delivered "${d.title}" — ready to post`,
       { kind: "deliverable", id: d.id },
       brandOf(d),
     ).catch(() => {});

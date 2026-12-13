@@ -134,6 +134,8 @@ export interface Deliverable {
   brand?: BrandId;
   title: string;
   kind: DeliverableKind;
+  /** Promo / paid ad: delivered for download only, so no caption, hashtags or posting plan is needed. Shown in its own Promo section. */
+  promo?: boolean;
   status: DeliverableStatus;
   files: DeliverableFile[];
   caption: string;

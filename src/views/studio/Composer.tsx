@@ -25,6 +25,7 @@ const PLATFORMS: Platform[] = ["youtube", "instagram", "tiktok", "facebook"];
 interface Draft {
   title: string;
   kind: DeliverableKind;
+  promo: boolean;
   caption: string;
   hashtags: string[];
   cta: string;
@@ -37,6 +38,7 @@ interface Draft {
 const toDraft = (d: Deliverable): Draft => ({
   title: d.title,
   kind: d.kind,
+  promo: Boolean(d.promo),
   caption: d.caption,
   hashtags: d.hashtags,
   cta: d.cta || "",
@@ -186,7 +188,7 @@ export const Composer = () => {
       toast("Add the finished file first.", "error");
       return;
     }
-    if (!draft.caption.trim()) {
+    if (!draft.caption.trim() && !draft.promo) {
       if (!(await confirm("Publish without a caption?", { body: "The client will see an empty caption box.", action: "Publish anyway" }))) return;
     }
     setPublishing(true);
@@ -196,7 +198,7 @@ export const Composer = () => {
       patchDeliverable(deliverable);
       toast(existing?.status === "changes" ? "Revised version delivered." : `Delivered to ${brandName}.`);
       await refresh();
-      navigate(`/ready?d=${id}`);
+      navigate(draft.promo ? `/ready?k=promo&d=${id}` : draft.kind === "static" ? `/ready?k=static&d=${id}` : `/ready?d=${id}`);
     } catch (err) {
       toast(err instanceof Error ? err.message : "Couldn't publish.", "error");
     } finally {
@@ -309,6 +311,10 @@ export const Composer = () => {
                 <span className="label">Finished file</span>
                 <Segmented value={draft.kind} onChange={(v) => update({ kind: v })} options={[{ value: "video", label: "Video post" }, { value: "static", label: "Static ad" }]} />
               </div>
+              <label className="check">
+                <input type="checkbox" checked={draft.promo} onChange={(e) => update(e.target.checked ? { promo: true, platforms: [] } : { promo: false })} />
+                Promo / ad (shows in the Promo section; no caption or posting plan needed)
+              </label>
               {main ? (
                 <div className="row" style={{ alignItems: "flex-start" }}>
                   <div style={{ width: 120 }}>
