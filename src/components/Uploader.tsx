@@ -163,11 +163,19 @@ interface DropZoneProps {
   hint?: ReactNode;
   compact?: boolean;
   capture?: boolean;
+  /** The picker was closed without choosing anything (browsers that report it). */
+  onCancel?: () => void;
 }
 
-export const DropZone = ({ onFiles, accept = "image/*,video/*", multiple = true, title, hint, compact }: DropZoneProps) => {
+export const DropZone = ({ onFiles, accept = "image/*,video/*", multiple = true, title, hint, compact, onCancel }: DropZoneProps) => {
   const [over, setOver] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el || !onCancel) return;
+    el.addEventListener("cancel", onCancel);
+    return () => el.removeEventListener("cancel", onCancel);
+  }, [onCancel]);
   const pick = (list: FileList | null) => {
     if (!list || !list.length) return;
     onFiles(Array.from(list));

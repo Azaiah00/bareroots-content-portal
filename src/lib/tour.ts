@@ -29,7 +29,7 @@ export const CLIENT_TOUR: TourStep[] = [
     route: "drop",
     target: "drop-zone",
     title: "Tap, choose, done",
-    body: "Tap here to open your camera roll and pick as many photos and videos as you like. Big files are fine. You'll see a progress bar for each one and \"Received\" when it lands.",
+    body: "Tap here to open your camera roll and pick as many photos and videos as you like. Big files are fine. You'll see a progress bar for each one and \"Received\" when it lands. Under it, Add audio takes voice notes and sound files, and Any other file takes everything else.",
   },
   {
     route: "drop",

@@ -162,7 +162,7 @@ const complete = async (req: Request): Promise<Response> => {
       }
       return bt;
     });
-    await logActivity(session.name, session.role, "raw.uploaded", `${session.name} dropped off ${kind === "video" ? "a video" : kind === "image" ? "a photo" : "a file"}${batch?.note ? ` — ${batch.note}` : ""}`, {
+    await logActivity(session.name, session.role, "raw.uploaded", `${session.name} dropped off ${kind === "video" ? "a video" : kind === "image" ? "a photo" : kind === "audio" ? "an audio file" : "a file"}${batch?.note ? ` — ${batch.note}` : ""}`, {
       kind: "batch",
       id: parentId,
     }, brandOf(batch)).catch(() => {});

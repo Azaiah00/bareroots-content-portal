@@ -20,7 +20,7 @@ import { groupRaw } from "@/lib/groups";
  */
 
 type StatusFilter = "all" | "new" | "used" | "archived";
-type KindFilter = "all" | "video" | "image";
+type KindFilter = "all" | "video" | "image" | "audio";
 
 export const Footage = () => {
   const { state, preview, toast, refresh, patchRaw, brand } = usePortal();
@@ -205,7 +205,7 @@ export const Footage = () => {
         </div>
         <div className="row">
           <Segmented value={status} onChange={setStatus} options={[{ value: "all", label: "Active" }, { value: "new", label: "New" }, { value: "used", label: "Used" }, { value: "archived", label: "Archived" }]} />
-          <Segmented value={kind} onChange={setKind} options={[{ value: "all", label: "All" }, { value: "video", label: "Video" }, { value: "image", label: "Photos" }]} />
+          <Segmented value={kind} onChange={setKind} options={[{ value: "all", label: "All" }, { value: "video", label: "Video" }, { value: "image", label: "Photos" }, { value: "audio", label: "Audio" }]} />
         </div>
       </div>
 

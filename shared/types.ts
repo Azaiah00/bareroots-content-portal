@@ -287,10 +287,10 @@ export interface PresignResponse {
 export const MEDIA_KIND_BY_MIME = (mime: string, name = ""): MediaKind => {
   const m = (mime || "").toLowerCase();
   const ext = name.toLowerCase().split(".").pop() || "";
-  if (m.startsWith("video/") || ["mov", "mp4", "m4v", "webm", "mkv", "avi", "hevc"].includes(ext)) return "video";
+  if (m.startsWith("video/") || ["mov", "mp4", "m4v", "webm", "mkv", "avi", "hevc", "3gp", "mpg", "mpeg", "mts", "wmv"].includes(ext)) return "video";
   if (m.startsWith("image/") || ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"].includes(ext))
     return "image";
-  if (m.startsWith("audio/") || ["mp3", "m4a", "wav", "aac", "ogg"].includes(ext)) return "audio";
+  if (m.startsWith("audio/") || ["mp3", "m4a", "wav", "aac", "ogg", "oga", "opus", "flac", "aif", "aiff", "caf", "amr", "wma"].includes(ext)) return "audio";
   return "other";
 };
 

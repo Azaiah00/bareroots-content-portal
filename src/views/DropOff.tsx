@@ -46,6 +46,9 @@ const deviceLabel = (): string => {
   return "browser";
 };
 
+const IS_IOS = typeof navigator !== "undefined" && /iPhone|iPad|iPod/.test(navigator.userAgent);
+const AUDIO_ACCEPT = "audio/*,.mp3,.m4a,.wav,.aac,.ogg,.oga,.opus,.flac,.aif,.aiff,.caf,.amr,.wma";
+
 /** Tell the studio's Activity feed about a failure that happened before any file reached the uploader. */
 const reportProblem = (name: string, size: number, message: string) => {
   api("/api/upload/report", { method: "POST", json: { name, size, type: "", message, device: deviceLabel() } }).catch(() => {});
@@ -67,6 +70,20 @@ export const DropOff = () => {
   const [picking, setPicking] = useState<{ count: number; bytes: number } | null>(null);
   const [pickError, setPickError] = useState<string | null>(null);
   const [lostPick, setLostPick] = useState<{ count: number; bytes: number } | null>(null);
+  const audioRef = useRef<HTMLInputElement>(null);
+  const anyRef = useRef<HTMLInputElement>(null);
+  // When the phone's own picker was opened, so a slow or empty hand-over shows up in the studio's Activity feed.
+  const pickerOpened = useRef<number | null>(null);
+  const pickerOpen = () => {
+    pickerOpened.current = Date.now();
+  };
+  const pickerClosedEmpty = () => {
+    const t = pickerOpened.current;
+    pickerOpened.current = null;
+    if (!t) return;
+    const secs = Math.round((Date.now() - t) / 1000);
+    if (secs >= 45) reportProblem("Nothing selected", 0, `The phone's picker was open for ${secs}s and closed without handing over any files`);
+  };
 
   // If the last selection was still being handed over when the page went away, say so, and tell the studio once.
   useEffect(() => {
@@ -122,6 +139,11 @@ export const DropOff = () => {
   const onFiles = async (files: File[]) => {
     const total = files.reduce((a, f) => a + f.size, 0);
     const summary = { count: files.length, bytes: total };
+    if (pickerOpened.current) {
+      const secs = Math.round((Date.now() - pickerOpened.current) / 1000);
+      pickerOpened.current = null;
+      if (secs >= 90) reportProblem(`${files.length} file${files.length === 1 ? "" : "s"} selected`, total, `Heads-up, not a failure: the phone took ${secs}s to hand these over before the upload could start`);
+    }
     setLostPick(null);
     setPickError(null);
     setPicking(summary);
@@ -215,12 +237,59 @@ export const DropOff = () => {
 
       <section className="section" data-reveal="" style={{ "--reveal-delay": "80ms" } as React.CSSProperties}>
         <div className="stack" style={{ gap: "1rem" }}>
-          <div data-tour="drop-zone">
+          <div data-tour="drop-zone" onClickCapture={pickerOpen}>
             <DropZone
               onFiles={onFiles}
+              onCancel={pickerClosedEmpty}
               title={starting ? "One moment…" : "Tap to add photos & videos"}
             />
           </div>
+          <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+            <Button size="sm" icon="audio" onClick={() => audioRef.current?.click()}>
+              Add audio
+            </Button>
+            <Button size="sm" icon="file" onClick={() => anyRef.current?.click()}>
+              Any other file
+            </Button>
+            <input
+              ref={audioRef}
+              type="file"
+              accept={AUDIO_ACCEPT}
+              multiple
+              hidden
+              aria-label="Choose audio files to upload"
+              onChange={(e) => {
+                const f = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                if (f.length) onFiles(f);
+              }}
+            />
+            <input
+              ref={anyRef}
+              type="file"
+              multiple
+              hidden
+              aria-label="Choose any files to upload"
+              onChange={(e) => {
+                const f = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                if (f.length) onFiles(f);
+              }}
+            />
+          </div>
+          <p className="xs muted" style={{ margin: 0 }}>
+            Voice notes, voiceovers and sound files go in with Add audio. Any other file opens your phone&apos;s Files, for anything that isn&apos;t in your camera roll.
+          </p>
+          {IS_IOS ? (
+            <div className="card" role="note">
+              <div className="card-body" style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+                <Icon name="alert" style={{ width: 18, height: 18, flex: "none", color: "var(--gold)", marginTop: 2 }} />
+                <p className="small" style={{ margin: 0 }}>
+                  <strong>On iPhone:</strong> after you tap the blue check, your iPhone gets the videos ready before it hands them to this page, and it shows no progress while it does. Short clips take seconds. A long video can take a few minutes, so leave the picker open and wait. It goes fastest if you add long videos one or two at a time. Any length is fine.
+                </p>
+              </div>
+            </div>
+          ) : null}
           {picking ? (
             <p className="small" role="status" style={{ margin: 0 }}>
               Got {plural(picking.count, "file")} ({bytes(picking.bytes)}). Preparing the upload…
@@ -290,7 +359,7 @@ export const DropOff = () => {
             <span className="xs muted">Add your notes after the files upload. They're saved when you tap away.</span>
           </div>
           <p className="xs muted">
-            Tips: film vertical (9:16) when you can · keep the original quality, don't send screen recordings · a 10-second clip of a transformation beats a 3-minute one · HEIC photos and .MOV videos are fine.
+            Tips: film vertical (9:16) when you can · keep the original quality, don't send screen recordings · a 10-second clip of a transformation beats a 3-minute one · HEIC photos, .MOV videos and audio files are all fine, at any length.
           </p>
         </div>
       </section>
